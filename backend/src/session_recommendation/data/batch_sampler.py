@@ -22,10 +22,12 @@ class SessionBatchSampler(Sampler[np.ndarray]):
         self._drop_last = drop_last
 
     def __len__(self) -> int:
-        return len(self._dataset)
+        """The number of batches, which a DataLoader with `batch_size=None` reports as its length."""
+        full_batches, remainder = divmod(len(self._dataset), self._batch_size)
+        return full_batches + (1 if remainder and not self._drop_last else 0)
 
     def __iter__(self) -> Iterator[np.ndarray]:
-        order = np.arange(len(self))
+        order = np.arange(len(self._dataset))
         if self._shuffle:
             self._rng.shuffle(order)
         for start in range(0, len(order), self._batch_size):

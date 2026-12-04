@@ -5,12 +5,13 @@ import numpy as np
 import torch
 from sklearn.mixture import GaussianMixture
 
+from multimodal_gnn.paths import DATASETS_DIR
 from multimodal_gnn.utils import load_model
 
 torch.set_float32_matmul_precision("medium")
 
 
-def get_items_embedding(model, item_ids: torch.tensor):
+def get_items_embedding(model, item_ids: torch.Tensor):
     return model.model.embedding(item_ids)
 
 
@@ -59,10 +60,7 @@ parser.add_argument(
 
 
 def main(flags_str=""):
-    if flags_str:
-        parser_opt = parser.parse_args(flags_str.split())
-    else:
-        parser_opt = parser.parse_args()
+    parser_opt = parser.parse_args(flags_str.split() if flags_str else None)
 
     model, opt = load_model(parser_opt.run_id, parser_opt.tagnn)
 
@@ -81,12 +79,7 @@ def main(flags_str=""):
     else:
         n_node = 310
 
-    items_embeddings = (
-        get_items_embedding(model, torch.arange(n_node, device=model.device))
-        .cpu()
-        .detach()
-        .numpy()
-    )
+    items_embeddings = get_items_embedding(model, torch.arange(n_node, device=model.device)).cpu().detach().numpy()
     del model
 
     gm = GaussianMixture(
@@ -101,17 +94,17 @@ def main(flags_str=""):
     item_labels = gm.fit_predict(items_embeddings)
     print(np.unique(item_labels, return_counts=True))
     with open(
-        f"../datasets/{opt.dataset}/item_labels_gmm_{gm.n_components}_{parser_opt.init_params}_{parser_opt.covariance_type}_{parser_opt.tol}_{opt.hiddenSize}_{parser_opt.run_id.split('-')[-1]}.txt",
+        f"{DATASETS_DIR}/{opt.dataset}/item_labels_gmm_{gm.n_components}_{parser_opt.init_params}_{parser_opt.covariance_type}_{parser_opt.tol}_{opt.hiddenSize}_{parser_opt.run_id.split('-')[-1]}.txt",
         "wb",
     ) as f:
         pickle.dump(item_labels, f)
     with open(
-        f"../datasets/{opt.dataset}/cluster_centers_gmm_{gm.n_components}_{parser_opt.init_params}_{parser_opt.covariance_type}_{parser_opt.tol}_{opt.hiddenSize}_{parser_opt.run_id.split('-')[-1]}.txt",
+        f"{DATASETS_DIR}/{opt.dataset}/cluster_centers_gmm_{gm.n_components}_{parser_opt.init_params}_{parser_opt.covariance_type}_{parser_opt.tol}_{opt.hiddenSize}_{parser_opt.run_id.split('-')[-1]}.txt",
         "wb",
     ) as f:
         pickle.dump(gm.means_, f)
     with open(
-        f"../datasets/{opt.dataset}/gmm_model_{gm.n_components}_{parser_opt.init_params}_{parser_opt.covariance_type}_{parser_opt.tol}_{opt.hiddenSize}_{parser_opt.run_id.split('-')[-1]}.txt",
+        f"{DATASETS_DIR}/{opt.dataset}/gmm_model_{gm.n_components}_{parser_opt.init_params}_{parser_opt.covariance_type}_{parser_opt.tol}_{opt.hiddenSize}_{parser_opt.run_id.split('-')[-1]}.txt",
         "wb",
     ) as f:
         pickle.dump(gm, f)

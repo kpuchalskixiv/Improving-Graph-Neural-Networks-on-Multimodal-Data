@@ -4,27 +4,27 @@ import pickle
 
 import pytorch_lightning as pl
 import torch
+import wandb
 import yaml
 from pytorch_lightning.callbacks import (
     EarlyStopping,
     LearningRateMonitor,
-    ModelCheckpoint,
 )
+from pytorch_lightning.loggers import WandbLogger
 from torch.utils.data import DataLoader
 
-import wandb
+from multimodal_gnn.paths import DATASETS_DIR
 from multimodal_gnn.srgnn_datasets import SRGNN_Map_Dataset, SRGNN_sampler
 from multimodal_gnn.srgnn_model import SRGNN_model
 from multimodal_gnn.utils import calculate_embeddings, fake_parser, split_validation
 
+_DATALOADER_WORKERS = os.cpu_count() or 1
+
+
 parser = argparse.ArgumentParser()
 parser.add_argument("--finetune", action="store_true", help="finetune")
-parser.add_argument(
-    "--run-id", type=str, required=True, help="Run Id on which clustering is based."
-)
-parser.add_argument(
-    "--gmm-clusters", type=int, default=32, help="Number of Gaussoids used in GMM."
-)
+parser.add_argument("--run-id", type=str, required=True, help="Run Id on which clustering is based.")
+parser.add_argument("--gmm-clusters", type=int, default=32, help="Number of Gaussoids used in GMM.")
 flags = parser.parse_args()
 
 
@@ -41,17 +41,13 @@ def get_datasets_and_dataloaders(opt, cluster, dir):
     val_batch_size = min(opt.batchSize, val_dataset.length)
     train_dataloader = DataLoader(
         train_dataset,
-        num_workers=os.cpu_count(),
-        sampler=SRGNN_sampler(
-            train_dataset, opt.batchSize, shuffle=True, drop_last=True
-        ),
+        num_workers=_DATALOADER_WORKERS,
+        sampler=SRGNN_sampler(train_dataset, opt.batchSize, shuffle=True, drop_last=True),
     )
     val_dataloader = DataLoader(
         val_dataset,
-        num_workers=os.cpu_count(),
-        sampler=SRGNN_sampler(
-            val_dataset, val_batch_size, shuffle=False, drop_last=False
-        ),
+        num_workers=_DATALOADER_WORKERS,
+        sampler=SRGNN_sampler(val_dataset, val_batch_size, shuffle=False, drop_last=False),
     )
     return train_dataset, val_dataset, train_dataloader, val_dataloader
 
@@ -65,15 +61,15 @@ def main():
     ## same params as global model
     if len(run_id.split("-")) == 1:
         full_run_id = [x for x in os.listdir("./wandb") if run_id in x][0]
-        with open(f"./wandb/{full_run_id}/files/config.yaml", "r") as stream:
+        with open(f"./wandb/{full_run_id}/files/config.yaml") as stream:
             config = yaml.safe_load(stream)
     else:
-        with open(f"./wandb/{run_id}/files/config.yaml", "r") as stream:
+        with open(f"./wandb/{run_id}/files/config.yaml") as stream:
             config = yaml.safe_load(stream)
 
     keys = list(config.keys())
     for k in keys:
-        if k not in fake_parser().__dict__.keys():
+        if k not in fake_parser().__dict__:
             del config[k]
         else:
             config[k] = config[k]["value"]
@@ -106,15 +102,14 @@ def main():
 
     embeddings = None
     if not flags.finetune and opt.pretrained_embedings:
-        clicks_df = pickle.load(open(f"../datasets/{opt.dataset}/yoo_df.txt", "rb"))
-        items_in_train = pickle.load(
-            open(f"../datasets/{opt.dataset}/items_in_train.txt", "rb")
-        )
-        item2id = pickle.load(open(f"../datasets/{opt.dataset}/item2id.txt", "rb"))
+        with open(f"{DATASETS_DIR}/{opt.dataset}/yoo_df.txt", "rb") as file:
+            clicks_df = pickle.load(file)
+        with open(f"{DATASETS_DIR}/{opt.dataset}/items_in_train.txt", "rb") as file:
+            items_in_train = pickle.load(file)
+        with open(f"{DATASETS_DIR}/{opt.dataset}/item2id.txt", "rb") as file:
+            item2id = pickle.load(file)
 
-        embeddings = calculate_embeddings(
-            opt, clicks_df, items_in_train, item2id, n_node, epochs=10
-        )
+        embeddings = calculate_embeddings(opt, clicks_df, items_in_train, item2id, n_node, epochs=10)
         print("embeddingas calculated")
         del clicks_df
         del items_in_train
@@ -123,7 +118,7 @@ def main():
     print("Start modelling clusters!")
     no_clusters = (
         flags.gmm_clusters
-    )  # max([f.split('_') for f in os.listdir(f'../datasets/{opt.dataset}/gm_all_splits_{opt.hiddenSize}/')])
+    )  # max([f.split('_') for f in os.listdir(f'{DATASETS_DIR}/{opt.dataset}/gm_all_splits_{opt.hiddenSize}/')])
 
     for cluster in range(no_clusters):
         try:
@@ -135,7 +130,7 @@ def main():
             ) = get_datasets_and_dataloaders(
                 opt,
                 cluster,
-                f'../datasets/{opt.dataset}/gm_train_{no_clusters}_splits_{opt.hiddenSize}_{run_id.split("-")[-1]}/',
+                f"{DATASETS_DIR}/{opt.dataset}/gm_train_{no_clusters}_splits_{opt.hiddenSize}_{run_id.split('-')[-1]}/",
             )
         except FileNotFoundError:
             print("File not found for cluster = ", cluster, " Continue...")
@@ -152,32 +147,26 @@ def main():
             run_name = f"gm_finetune_cluster_{cluster}"
         else:
             # train from scratch
-            model = SRGNN_model(
-                opt, n_node, init_embeddings=embeddings, **(opt.__dict__)
-            )
+            model = SRGNN_model(opt, n_node, init_embeddings=embeddings, **(opt.__dict__))
             run_name = f"gm_all_cluster_{cluster}"
 
         if opt.unfreeze_epoch > 0:
             model.freeze_embeddings()
 
-        model.hparams.dataset = (
-            opt.dataset + f'_{run_id.split("-")[-1]}_cluster_{no_clusters}'
-        )
-        model.hparams.name += "_cluster_" + str(no_clusters)
+        model.hparams["dataset"] = opt.dataset + f"_{run_id.split('-')[-1]}_cluster_{no_clusters}"
+        model.hparams["name"] += "_cluster_" + str(no_clusters)
 
         model.lr = opt.lr
-        model.hparams.lr_dc_step = opt.lr_dc_step
-        model.hparams.lr_dc = opt.lr_dc
-        model.hparams.l2 = opt.l2
-        model.hparams.lr_milestones = opt.lr_milestones
-        model.hparams.unfreeze_epoch = opt.unfreeze_epoch
+        model.hparams["lr_dc_step"] = opt.lr_dc_step
+        model.hparams["lr_dc"] = opt.lr_dc
+        model.hparams["l2"] = opt.l2
+        model.hparams["lr_milestones"] = opt.lr_milestones
+        model.hparams["unfreeze_epoch"] = opt.unfreeze_epoch
 
         model.save_hyperparameters(ignore=["opt", "init_embeddings"])
         model.configure_optimizers()
 
-        wandb_logger = pl.loggers.WandbLogger(
-            project="GNN_master", entity="kpuchalskixiv", name=run_name, log_model=True
-        )
+        wandb_logger = WandbLogger(project="GNN_master", entity="kpuchalskixiv", name=run_name, log_model=True)
 
         trainer = pl.Trainer(
             max_epochs=opt.epoch,

@@ -1,6 +1,5 @@
 from itertools import batched
 from math import ceil
-from random import random
 
 import numpy as np
 import torch
@@ -21,14 +20,12 @@ def data_masks(all_usr_pois, item_tail):
     us_msks = []
     us_pois = []
 
-    for all_usr_pois_batch, us_lens_batch in tqdm(
-        zip(all_usr_pois, us_lens), total=no_batches
-    ):
+    for all_usr_pois_batch, us_lens_batch in tqdm(zip(all_usr_pois, us_lens, strict=True), total=no_batches):
         us_pois.append(
             np.asarray(
                 [
                     upois + item_tail * (len_max - le)
-                    for upois, le in zip(all_usr_pois_batch, us_lens_batch)
+                    for upois, le in zip(all_usr_pois_batch, us_lens_batch, strict=True)
                 ],
                 dtype=np.uint16,
             )
@@ -49,77 +46,6 @@ def data_masks(all_usr_pois, item_tail):
     return us_pois, us_msks, len_max
 
 
-class SRGNN_Dataset(data_utils.IterableDataset):
-    def __init__(self, data, shuffle=False, graph=None):
-        super().__init__()
-        inputs = data[0]
-        inputs, mask, len_max = data_masks(inputs, [0])
-        self.inputs = np.asarray(inputs)
-        self.mask = np.asarray(mask)
-        self.len_max = len_max
-        self.targets = np.asarray(data[1])
-        self.length = len(inputs)
-        self.shuffle = shuffle
-        self.graph = graph
-
-        self.start = 0
-        self.end = self.length
-
-    def reinit(self):
-        if self.end - self.start != self.length:
-            self.length = self.end - self.start
-            self.inputs = self.inputs[self.start : self.end]
-            self.mask = self.mask[self.start : self.end]
-            self.targets = self.targets[self.start : self.end]
-        else:
-            self.end = self.length
-            self.start = 0
-
-    def __iter__(self):
-        #        inputs, mask, targets = self.inputs[i], self.mask[i], self.targets[i]
-        # items, , A, alias_inputs = [], [], [], []
-        assert self.start <= self.end
-        assert self.end - self.start == self.length
-        order = np.arange(self.length)
-        if self.shuffle:
-            order = np.random.permutation(order)
-        n_node = []
-        for u_input in self.inputs[order]:
-            n_node.append(len(np.unique(u_input)))
-        max_n_node = np.max(n_node)
-        # print(data_utils.get_worker_info().id, self.start, self.end)
-        for i, u_input in enumerate(self.inputs[order]):
-            # print(i)
-            node = np.unique(u_input)
-            items = node.tolist()
-            u_A = np.zeros((len(node), len(node)))
-            for j in np.arange(len(u_input) - 1):
-                if u_input[j + 1] == 0:
-                    break
-                u = np.where(node == u_input[j])[0][0]
-                v = np.where(node == u_input[j + 1])[0][0]
-                u_A[u][v] = 1
-            u_sum_in = np.sum(u_A, 0)
-            u_sum_in[np.where(u_sum_in == 0)] = 1
-            u_A_in = np.divide(u_A, u_sum_in)
-            u_sum_out = np.sum(u_A, 1)
-            u_sum_out[np.where(u_sum_out == 0)] = 1
-            u_A_out = np.divide(u_A.transpose(), u_sum_out)
-            u_A = np.concatenate([u_A_in, u_A_out]).transpose()
-            A = np.pad(
-                u_A,
-                (
-                    (0, max_n_node - node.shape[0]),
-                    (0, 2 * (max_n_node - node.shape[0])),
-                ),
-            )
-            alias_inputs = np.asarray([np.where(node == i)[0][0] for i in u_input])
-
-            items = np.pad(items, (0, max_n_node - node.shape[0]))
-
-            yield alias_inputs, A, items, self.mask[i], self.targets[i]
-
-
 class SRGNN_Map_Dataset(data_utils.Dataset):
     def __init__(
         self,
@@ -129,8 +55,10 @@ class SRGNN_Map_Dataset(data_utils.Dataset):
         noise_p=0.0,
         noise_mean=0.01,
         noise_std=0.0,
+        rng: np.random.Generator | None = None,
     ):
         super().__init__()
+        self.rng = rng or np.random.default_rng()
         inputs = data[0]
         inputs, mask, len_max = data_masks(inputs, [0])
         self.inputs = np.asarray(inputs)
@@ -161,18 +89,14 @@ class SRGNN_Map_Dataset(data_utils.Dataset):
         return self.length
 
     def blur_and_pad_matrix(self, M, max_n_node):
-        assert (
-            M.shape[0] == M.shape[1]
-        )  # this is in/out part of adjacency matrix, should be square
+        assert M.shape[0] == M.shape[1]  # this is in/out part of adjacency matrix, should be square
         n = M.shape[0]
 
         if self.noise_std:
-            noise_M = np.random.random(size=(n, n)) < self.noise_p
+            noise_M = self.rng.random(size=(n, n)) < self.noise_p
             noise_M[0] = 0
             noise_M[:, 0] = 0  # zero out values for padding item - number 0
-            M += noise_M * np.random.normal(
-                loc=self.noise_mean, scale=self.noise_std, size=(n, n)
-            )
+            M += noise_M * self.rng.normal(loc=self.noise_mean, scale=self.noise_std, size=(n, n))
         M = np.pad(M, pad_width=(0, max_n_node - n), constant_values=0)
         return M
 
@@ -234,24 +158,10 @@ class SRGNN_Map_Dataset(data_utils.Dataset):
         )
 
 
-def worker_init_fn(worker_id):
-    worker_info = data_utils.get_worker_info()
-    dataset = worker_info.dataset  # the dataset copy in this worker process
-    overall_start = 0
-    overall_end = dataset.length
-    # configure the dataset to only process the split workload
-    per_worker = int(
-        ceil((overall_end - overall_start) / float(worker_info.num_workers))
-    )
-    worker_id = worker_info.id
-    dataset.start = overall_start + worker_id * per_worker
-    dataset.end = min(dataset.start + per_worker, overall_end)
-    dataset.reinit()
-
-
 class SRGNN_sampler(data_utils.Sampler):
-    def __init__(self, dataset, batch_size, shuffle=False, drop_last=False):
+    def __init__(self, dataset, batch_size, shuffle=False, drop_last=False, rng: np.random.Generator | None = None):
         self.dataset = dataset
+        self.rng = rng or np.random.default_rng()
         self.batch_size = batch_size
         self.shuffle = shuffle
         self.drop_last = drop_last
@@ -262,7 +172,7 @@ class SRGNN_sampler(data_utils.Sampler):
     def __iter__(self):
         order = np.arange(len(self))
         if self.shuffle:
-            np.random.shuffle(order)
+            self.rng.shuffle(order)
         if len(self) % self.batch_size:
             for i in range(0, len(self) - self.batch_size, self.batch_size):
                 yield order[i : i + self.batch_size]
@@ -271,8 +181,6 @@ class SRGNN_sampler(data_utils.Sampler):
         else:
             for i in range(0, len(self), self.batch_size):
                 yield order[i : i + self.batch_size]
-
-    # raise IndexError('Done iterating')
 
 
 class AugmentDataset(SRGNN_Map_Dataset):
@@ -287,7 +195,7 @@ class AugmentDataset(SRGNN_Map_Dataset):
         noise_mean=0.01,
         noise_std=0.0,
         prenormalize_distances=False,
-        **kwargs
+        **kwargs,
     ):
         super().__init__(**kwargs)
         self.item_labels = item_labels
@@ -347,19 +255,8 @@ class AugmentDataset(SRGNN_Map_Dataset):
         return u_A
 
 
-class Augment_Matrix_Dataset(
-    AugmentDataset
-):  # TODO change name to sth like item2item augment dataset
-    def __init__(
-        self,
-        emb_model=None,
-        clip=0,
-        normalize=False,
-        p=1.0,
-        noise_mean=0.01,
-        noise_std=0.0,
-        **kwargs
-    ):
+class Augment_Matrix_Dataset(AugmentDataset):  # TODO change name to sth like item2item augment dataset
+    def __init__(self, emb_model, clip=0, normalize=False, p=1.0, noise_mean=0.01, noise_std=0.0, **kwargs):
         super().__init__(**kwargs)
         self.emb_model = emb_model
         self.emb_model.to("cpu")
@@ -375,16 +272,11 @@ class Augment_Matrix_Dataset(
         inputs, mask, targets, max_n_node = self._collect_correct_samples(idxs)
         items, A, alias_inputs = [], [], []
 
-        for u_input in inputs: 
+        for u_input in inputs:
             loops = []
             node = np.unique(u_input)
             item_embeddigs = (
-                self.emb_model(
-                    torch.tensor(np.asarray(node, dtype=np.int32), device="cpu")
-                )
-                .cpu()
-                .detach()
-                .numpy()
+                self.emb_model(torch.tensor(np.asarray(node, dtype=np.int32), device="cpu")).cpu().detach().numpy()
             )
             items.append(np.concatenate([node, np.zeros(max_n_node - len(node))]))
             u_A = np.zeros((len(node), len(node)))
@@ -393,13 +285,11 @@ class Augment_Matrix_Dataset(
                     break
                 u = np.where(node == u_input[i])[0][0]
                 v = np.where(node == u_input[i + 1])[0][0]
-                if random() < self.p:
+                if self.rng.random() < self.p:
                     if u == v:
                         loops.append((u, v))  # for compatibility
                         continue
-                    u_A[u][v] = 1 / np.linalg.norm(
-                        item_embeddigs[u] - item_embeddigs[v]
-                    )
+                    u_A[u][v] = 1 / np.linalg.norm(item_embeddigs[u] - item_embeddigs[v])
                 else:
                     u_A[u][v] = 1
 
@@ -418,8 +308,8 @@ class Augment_Matrix_Dataset(
 class Clusters_Matrix_Dataset(AugmentDataset):
     def __init__(
         self,
-        item_labels=None,
-        cluster_centers=None,
+        item_labels,
+        cluster_centers,
         clip=0,
         normalize=False,
         p=1.0,
@@ -427,7 +317,7 @@ class Clusters_Matrix_Dataset(AugmentDataset):
         noise_mean=0.01,
         noise_std=0.0,
         prenormalize_distances=False,
-        **kwargs
+        **kwargs,
     ):
         super().__init__(**kwargs)
         self.item_labels = item_labels
@@ -449,16 +339,12 @@ class Clusters_Matrix_Dataset(AugmentDataset):
 
         if not isinstance(cluster_centers, dict):
             for i in range(no_clusters):
-                self.cluster_distances[i] = np.linalg.norm(
-                    cluster_centers - cluster_centers[i], axis=1
-                )
+                self.cluster_distances[i] = np.linalg.norm(cluster_centers - cluster_centers[i], axis=1)
             self.cluster_distances = 1 / self.cluster_distances
             self.cluster_distances[self.cluster_distances == np.inf] = 0
             s = self.cluster_distances.sum(axis=1)
             self.cluster_distances = self.cluster_distances / s.reshape(no_clusters, 1)
-            self.cluster_distances = (
-                self.cluster_distances / self.cluster_distances.max()
-            )
+            self.cluster_distances = self.cluster_distances / self.cluster_distances.max()
 
     def __getitem__(self, idxs):
         inputs, mask, targets, max_n_node = self._collect_correct_samples(idxs)
@@ -475,7 +361,7 @@ class Clusters_Matrix_Dataset(AugmentDataset):
                 u = np.where(node == u_input[i])[0][0]
                 v = np.where(node == u_input[i + 1])[0][0]
 
-                if random() < self.p:
+                if self.rng.random() < self.p:
                     u_label = self.item_labels[u_input[i]]
                     v_label = self.item_labels[u_input[i + 1]]
                     if u_label == v_label:
@@ -484,10 +370,7 @@ class Clusters_Matrix_Dataset(AugmentDataset):
                     if self.prenormalize_distances:
                         u_A[u][v] = self.cluster_distances[u, v]
                     else:
-                        u_A[u][v] = 1 / np.linalg.norm(
-                            self.cluster_centers[u_label]
-                            - self.cluster_centers[v_label]
-                        )
+                        u_A[u][v] = 1 / np.linalg.norm(self.cluster_centers[u_label] - self.cluster_centers[v_label])
                 else:
                     u_A[u][v] = 1
 

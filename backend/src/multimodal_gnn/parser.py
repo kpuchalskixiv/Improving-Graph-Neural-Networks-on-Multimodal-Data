@@ -8,12 +8,8 @@ parser.add_argument(
 )
 parser.add_argument("--batchSize", type=int, default=100, help="input batch size")
 parser.add_argument("--hiddenSize", type=int, default=100, help="hidden state size")
-parser.add_argument(
-    "--epoch", type=int, default=30, help="the number of epochs to train for"
-)
-parser.add_argument(
-    "--lr", type=float, default=0.001, help="learning rate"
-)  # [0.001, 0.0005, 0.0001]
+parser.add_argument("--epoch", type=int, default=30, help="the number of epochs to train for")
+parser.add_argument("--lr", type=float, default=0.001, help="learning rate")  # [0.001, 0.0005, 0.0001]
 parser.add_argument("--lr-dc", type=float, default=0.1, help="learning rate decay rate")
 parser.add_argument(
     "--lr-dc-step",
@@ -28,9 +24,7 @@ parser.add_argument(
     help="Shedule of steps after which the learning rate decay",
     nargs="+",
 )
-parser.add_argument(
-    "--l2", type=float, default=1e-5, help="l2 penalty"
-)  # [0.001, 0.0005, 0.0001, 0.00005, 0.00001]
+parser.add_argument("--l2", type=float, default=1e-5, help="l2 penalty")  # [0.001, 0.0005, 0.0001, 0.00005, 0.00001]
 parser.add_argument("--step", type=int, default=1, help="gnn propogation steps")
 parser.add_argument(
     "--patience",
@@ -38,9 +32,7 @@ parser.add_argument(
     default=10,
     help="the number of epoch to wait before early stop ",
 )
-parser.add_argument(
-    "--nonhybrid", action="store_true", help="only use the global preference to predict"
-)
+parser.add_argument("--nonhybrid", action="store_true", help="only use the global preference to predict")
 parser.add_argument(
     "--validation",
     action="store_true",
@@ -177,5 +169,8 @@ parser.add_argument(
     type=str,
     default="gmm",
     choices=["gmm", "kmeans", "categories", "raw"],
-    help="Augment with clusters distance based on GMM, KMeans or basic dataset item categories, eventually with raw item2item distance.",
+    help=(
+        "Augment with clusters distance based on GMM, KMeans or basic dataset item categories, "
+        "eventually with raw item2item distance."
+    ),
 )

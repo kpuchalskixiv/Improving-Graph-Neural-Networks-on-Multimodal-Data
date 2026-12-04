@@ -1,5 +1,4 @@
 #!/usr/bin/env python38
-# -*- coding: utf-8 -*-
 """
 Created on July, 2018
 
@@ -11,14 +10,13 @@ import math
 import pytorch_lightning as pl
 import torch
 import torch.nn.functional as F
-from pytorch_lightning.utilities.types import STEP_OUTPUT
 from torch import nn
 from torch.nn import Module, Parameter
 
 
 class GNN(Module):
     def __init__(self, hidden_size, step=1):
-        super(GNN, self).__init__()
+        super().__init__()
         self.step = step
         self.hidden_size = hidden_size
         self.input_size = hidden_size * 2
@@ -35,16 +33,8 @@ class GNN(Module):
         self.linear_edge_f = nn.Linear(self.hidden_size, self.hidden_size, bias=True)
 
     def GNNCell(self, A, hidden):
-        input_in = (
-            torch.matmul(A[:, :, : A.shape[1]], self.linear_edge_in(hidden))
-            + self.b_iah
-        )
-        input_out = (
-            torch.matmul(
-                A[:, :, A.shape[1] : 2 * A.shape[1]], self.linear_edge_out(hidden)
-            )
-            + self.b_oah
-        )
+        input_in = torch.matmul(A[:, :, : A.shape[1]], self.linear_edge_in(hidden)) + self.b_iah
+        input_out = torch.matmul(A[:, :, A.shape[1] : 2 * A.shape[1]], self.linear_edge_out(hidden)) + self.b_oah
         inputs = torch.cat([input_in, input_out], 2)
         gi = F.linear(inputs, self.w_ih, self.b_ih)
         gh = F.linear(hidden, self.w_hh, self.b_hh)
@@ -57,14 +47,14 @@ class GNN(Module):
         return hy
 
     def forward(self, A, hidden):
-        for i in range(self.step):
+        for _i in range(self.step):
             hidden = self.GNNCell(A, hidden)
         return hidden
 
 
 class TagnnSessionGraph(Module):
     def __init__(self, opt, n_node):
-        super(TagnnSessionGraph, self).__init__()
+        super().__init__()
         self.hidden_size = opt.hiddenSize
         self.n_node = n_node
         self.batch_size = opt.batchSize
@@ -74,12 +64,8 @@ class TagnnSessionGraph(Module):
         self.linear_one = nn.Linear(self.hidden_size, self.hidden_size, bias=True)
         self.linear_two = nn.Linear(self.hidden_size, self.hidden_size, bias=True)
         self.linear_three = nn.Linear(self.hidden_size, 1, bias=False)
-        self.linear_transform = nn.Linear(
-            self.hidden_size * 2, self.hidden_size, bias=True
-        )
-        self.linear_t = nn.Linear(
-            self.hidden_size, self.hidden_size, bias=False
-        )  # target attention
+        self.linear_transform = nn.Linear(self.hidden_size * 2, self.hidden_size, bias=True)
+        self.linear_t = nn.Linear(self.hidden_size, self.hidden_size, bias=False)  # target attention
         self.loss_function = nn.CrossEntropyLoss()
         #  self.optimizer = torch.optim.Adam(self.parameters(), lr=opt.lr, weight_decay=opt.l2)
         #  self.scheduler = torch.optim.lr_scheduler.StepLR(self.optimizer, step_size=opt.lr_dc_step, gamma=opt.lr_dc)
@@ -100,54 +86,36 @@ class TagnnSessionGraph(Module):
                 else:
                     nn.init.xavier_normal_(weight)
         else:
-            raise ValueError(
-                f"Weight initialization of type {weight_init} not implemented!"
-            )
+            raise ValueError(f"Weight initialization of type {weight_init} not implemented!")
 
     def compute_scores(self, hidden, mask):
-        ht = hidden[
-            torch.arange(mask.shape[0]).long(), torch.sum(mask, 1) - 1
-        ]  # batch_size x latent_size
-        q1 = self.linear_one(ht).view(
-            ht.shape[0], 1, ht.shape[1]
-        )  # batch_size x 1 x latent_size
+        ht = hidden[torch.arange(mask.shape[0]).long(), torch.sum(mask, 1) - 1]  # batch_size x latent_size
+        q1 = self.linear_one(ht).view(ht.shape[0], 1, ht.shape[1])  # batch_size x 1 x latent_size
         q2 = self.linear_two(hidden)  # batch_size x seq_length x latent_size
         alpha = self.linear_three(torch.sigmoid(q1 + q2))  # (b,s,1)
         # alpha = torch.sigmoid(alpha) # B,S,1
         alpha = F.softmax(alpha, 1)  # B,S,1
-        a = torch.sum(
-            alpha * hidden * mask.view(mask.shape[0], -1, 1).float(), 1
-        )  # (b,d)
+        a = torch.sum(alpha * hidden * mask.view(mask.shape[0], -1, 1).float(), 1)  # (b,d)
         if not self.nonhybrid:
             a = self.linear_transform(torch.cat([a, ht], 1))
         b = self.embedding.weight[1:]  # n_nodes x latent_size
         # target attention: sigmoid(hidden M b)
         # mask  # batch_size x seq_length
-        hidden = (
-            hidden * mask.view(mask.shape[0], -1, 1).float()
-        )  # batch_size x seq_length x latent_size
+        hidden = hidden * mask.view(mask.shape[0], -1, 1).float()  # batch_size x seq_length x latent_size
         qt = self.linear_t(hidden)  # batch_size x seq_length x latent_size
         # beta = torch.sigmoid(b @ qt.transpose(1,2))  # batch_size x n_nodes x seq_length
-        beta = F.softmax(
-            b @ qt.transpose(1, 2), -1
-        )  # batch_size x n_nodes x seq_length
+        beta = F.softmax(b @ qt.transpose(1, 2), -1)  # batch_size x n_nodes x seq_length
         target = beta @ hidden  # batch_size x n_nodes x latent_size
         a = a.view(ht.shape[0], 1, ht.shape[1])  # b,1,d
         a = a + target  # b,n,d
-        scores = torch.sum(a.to(torch.float16) * b.to(torch.float16), -1).to(
-            torch.float32
-        )  # b,n
+        scores = torch.sum(a.to(torch.float16) * b.to(torch.float16), -1).to(torch.float32)  # b,n
         # scores = torch.matmul(a, b.transpose(1, 0))
         return scores
 
     def session_embedding(self, hidden, mask):
-        ht = hidden[
-            torch.arange(mask.shape[0]).long(), torch.sum(mask, 1) - 1
-        ]  # batch_size x latent_size
+        ht = hidden[torch.arange(mask.shape[0]).long(), torch.sum(mask, 1) - 1]  # batch_size x latent_size
 
-        q1 = self.linear_one(ht).view(
-            ht.shape[0], 1, ht.shape[1]
-        )  # batch_size x 1 x latent_size
+        q1 = self.linear_one(ht).view(ht.shape[0], 1, ht.shape[1])  # batch_size x 1 x latent_size
         q2 = self.linear_two(hidden)  # batch_size x seq_length x latent_size
         alpha = self.linear_three(torch.sigmoid(q1 + q2))
         a = torch.sum(alpha * hidden * mask.view(mask.shape[0], -1, 1).float(), 1)
@@ -163,17 +131,13 @@ class TagnnSessionGraph(Module):
 
 
 class TAGNN_model(pl.LightningModule):
-    def __init__(
-        self, opt=None, n_node=0, init_embeddings=None, name="TAGNN", **kwargs
-    ):
+    def __init__(self, opt, n_node=0, init_embeddings=None, name="TAGNN", **kwargs):
         super().__init__()
         self.lr = opt.lr
         self.save_hyperparameters(ignore=["opt", "init_embeddings"])
         self.model = TagnnSessionGraph(opt, n_node)
         if init_embeddings is not None:
-            self.model.embedding = nn.Embedding.from_pretrained(
-                torch.FloatTensor(init_embeddings)
-            )
+            self.model.embedding = nn.Embedding.from_pretrained(torch.FloatTensor(init_embeddings))
         self.unfreeze_epoch = opt.unfreeze_epoch
 
     def forward(self, x):
@@ -184,10 +148,11 @@ class TAGNN_model(pl.LightningModule):
         items = items.to(torch.int32)
         A = A.to(torch.float32)
         hidden = self.model(items, A)
-        get = lambda i: hidden[i][alias_inputs[i]]
-        seq_hidden = torch.stack(
-            [get(i) for i in torch.arange(len(alias_inputs)).long()]
-        )
+
+        def get(i):
+            return hidden[i][alias_inputs[i]]
+
+        seq_hidden = torch.stack([get(i) for i in torch.arange(len(alias_inputs)).long()])
         return self.model.compute_scores(seq_hidden, mask)
 
     def training_step(self, batch, batch_idx):
@@ -211,7 +176,7 @@ class TAGNN_model(pl.LightningModule):
         # proportion of cases having the desired item amongst the top-20 items
         sub_scores = scores.topk(20)[1]
         hit, mrr = [], []
-        for score, target in zip(sub_scores, targets):
+        for score, target in zip(sub_scores, targets, strict=True):
             correct_pred = torch.isin(target - 1, score)
             hit.append(correct_pred)
             if not correct_pred:
@@ -239,27 +204,25 @@ class TAGNN_model(pl.LightningModule):
         return sub_scores, targets
 
     def configure_optimizers(self):
-        optimizer = torch.optim.Adam(
-            self.parameters(), lr=self.lr, weight_decay=self.hparams.l2
-        )
-        if self.hparams.lr_scheduler == "plateu":
+        optimizer = torch.optim.Adam(self.parameters(), lr=self.lr, weight_decay=self.hparams["l2"])
+        if self.hparams["lr_scheduler"] == "plateu":
             scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
                 optimizer,
-                patience=self.hparams.lr_dc_step,
-                factor=self.hparams.lr_dc,
+                patience=self.hparams["lr_dc_step"],
+                factor=self.hparams["lr_dc"],
                 cooldown=1,
             )
-        elif self.hparams.lr_scheduler == "step":
+        elif self.hparams["lr_scheduler"] == "step":
             scheduler = torch.optim.lr_scheduler.StepLR(
                 optimizer,
-                step_size=self.hparams.lr_dc_step,
-                gamma=self.hparams.lr_dc,
+                step_size=self.hparams["lr_dc_step"],
+                gamma=self.hparams["lr_dc"],
             )
-        elif self.hparams.lr_scheduler == "multistep":
+        elif self.hparams["lr_scheduler"] == "multistep":
             scheduler = torch.optim.lr_scheduler.MultiStepLR(
                 optimizer,
-                milestones=self.hparams.lr_milestones,
-                gamma=self.hparams.lr_dc,
+                milestones=self.hparams["lr_milestones"],
+                gamma=self.hparams["lr_dc"],
             )
         else:
             raise ValueError("Unknown (or not implemented) learning rate sheduler")
@@ -287,10 +250,11 @@ class TAGNN_model(pl.LightningModule):
         items = items.to(torch.int32)
         A = A.to(torch.float32)
         hidden = self.model(items, A)
-        get = lambda i: hidden[i][alias_inputs[i]]
-        seq_hidden = torch.stack(
-            [get(i) for i in torch.arange(len(alias_inputs)).long()]
-        )
+
+        def get(i):
+            return hidden[i][alias_inputs[i]]
+
+        seq_hidden = torch.stack([get(i) for i in torch.arange(len(alias_inputs)).long()])
         return self.model.session_embedding(seq_hidden, mask)
 
     def get_gnn_embeddings(self, batch):

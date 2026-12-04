@@ -1,0 +1,80 @@
+[project]
+name = "multimodal-gnn"
+version = "0.1.0"
+description = "Session-based recommendation experiments: enriching a second training pass with knowledge extracted from the first."
+readme = "../README.md"
+authors = [
+    { name = "kpuchalskixiv", email = "k.puchalski.xiv@gmail.com" }
+]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "gensim==4.3.3",
+    "matplotlib==3.8.3",
+    "networkx==3.2.1",
+    "numpy==1.26.4",
+    "pandas==2.2.0",
+    "plotly==5.19.0",
+    "pytorch-lightning==2.2.0.post0",
+    "pyyaml==6.0.4",
+    "scikit-learn==1.4.1.post1",
+    "scipy==1.12.0",
+    "seaborn==0.13.2",
+    "torch==2.2.0",
+    "torchmetrics==1.3.1",
+    "tqdm==4.66.4",
+    "wandb==0.16.3",
+]
+
+[build-system]
+requires = ["uv_build==0.13.5"]
+build-backend = "uv_build"
+
+[tool.uv]
+# A range, not an exact pin, moved by hand together with uv_build above.
+required-version = ">=0.13.5,<0.14"
+
+[dependency-groups]
+dev = [
+    "ipykernel==7.4.0",
+    "pre-commit==4.7.0",
+    "pyright==1.1.414",
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+]
+
+[tool.ruff]
+src = ["src", "tests"]
+line-length = 120
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # Pyflakes
+    "I",   # isort import order
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade to the configured Python version
+    "SIM", # flake8-simplify
+    "C4",  # flake8-comprehensions
+    "PT",  # flake8-pytest-style
+    "NPY", # NumPy-specific rules, including legacy np.random calls
+]
+
+[tool.pyright]
+include = ["src", "tests"]
+typeCheckingMode = "basic"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = [
+    "--import-mode=importlib",
+    "--strict-config",
+    "--strict-markers",
+    "-ra",
+    "-m",
+    "not integration",
+]
+markers = [
+    "integration: reads or writes real files or runs a real training loop, selected with -m integration",
+]
+xfail_strict = true

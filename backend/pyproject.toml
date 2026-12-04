@@ -26,6 +26,12 @@ dependencies = [
     "wandb==0.16.3",
 ]
 
+[project.scripts]
+preprocess = "session_recommendation.experiments.preprocess:main"
+train-baseline = "session_recommendation.experiments.train_baseline:main"
+extract-knowledge = "session_recommendation.experiments.extract_knowledge:main"
+train-enriched = "session_recommendation.experiments.train_enriched:main"
+
 [build-system]
 requires = ["uv_build==0.13.5"]
 build-backend = "uv_build"

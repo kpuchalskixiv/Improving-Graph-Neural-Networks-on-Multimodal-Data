@@ -79,3 +79,5 @@ markers = [
     "integration: reads or writes real files or runs a real training loop, selected with -m integration",
 ]
 xfail_strict = true
+# matplotlib 3.8.3, pulled in by Lightning, uses pyparsing APIs that newer pyparsing deprecates.
+filterwarnings = ["ignore::DeprecationWarning:matplotlib.*"]

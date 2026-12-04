@@ -9,6 +9,7 @@ import pytest
 import torch
 from tests.unit.models.session_batches import HIDDEN_SIZE, ITEM_COUNT, build_batch
 
+from session_recommendation.experiments.legacy_run_translation import THESIS_PARAMETER_TO_NEW
 from session_recommendation.models.config import RecommenderConfig
 from session_recommendation.models.srgnn import SRGNN
 from session_recommendation.models.tagnn import TAGNN
@@ -17,27 +18,7 @@ from session_recommendation.session_graph.batch import SessionGraphBatch
 from session_recommendation.srgnn_model import SessionGraph
 from session_recommendation.tagnn_model import TagnnSessionGraph
 
-NEW_TO_OLD_PARAMETER_NAMES = {
-    "item_embedding.weight": "embedding.weight",
-    "graph_cell.input_gate_weight": "gnn.w_ih",
-    "graph_cell.hidden_gate_weight": "gnn.w_hh",
-    "graph_cell.input_gate_bias": "gnn.b_ih",
-    "graph_cell.hidden_gate_bias": "gnn.b_hh",
-    "graph_cell.incoming_bias": "gnn.b_iah",
-    "graph_cell.outgoing_bias": "gnn.b_oah",
-    "graph_cell.incoming_projection.weight": "gnn.linear_edge_in.weight",
-    "graph_cell.incoming_projection.bias": "gnn.linear_edge_in.bias",
-    "graph_cell.outgoing_projection.weight": "gnn.linear_edge_out.weight",
-    "graph_cell.outgoing_projection.bias": "gnn.linear_edge_out.bias",
-    "readout.last_click_projection.weight": "linear_one.weight",
-    "readout.last_click_projection.bias": "linear_one.bias",
-    "readout.click_projection.weight": "linear_two.weight",
-    "readout.click_projection.bias": "linear_two.bias",
-    "readout.attention_logit.weight": "linear_three.weight",
-    "hybrid_transform.weight": "linear_transform.weight",
-    "hybrid_transform.bias": "linear_transform.bias",
-    "target_projection.weight": "linear_t.weight",
-}
+NEW_TO_OLD_PARAMETER_NAMES = {new: old for old, new in THESIS_PARAMETER_TO_NEW.items()}
 
 
 def old_options(hybrid: bool) -> SimpleNamespace:

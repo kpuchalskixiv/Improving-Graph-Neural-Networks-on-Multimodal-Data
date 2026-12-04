@@ -15,9 +15,9 @@ from session_recommendation.data.item_count import item_count
 from session_recommendation.data.sessions import SessionSplit
 from session_recommendation.data.split_loading import SplitName, load_split
 from session_recommendation.data.validation import split_validation
-from session_recommendation.experiments.model_building import build_recommender
 from session_recommendation.experiments.run_config import TrainingRunConfig, run_config_to_json
 from session_recommendation.experiments.run_directory import RunDirectory, run_directory_for
+from session_recommendation.models.protocol import SessionRecommender
 from session_recommendation.session_graph.adjacency import AdjacencyBuilder
 from session_recommendation.session_graph.batch import SessionGraphBatch
 from session_recommendation.session_graph.degree_normalized_adjacency import DegreeNormalizedAdjacency
@@ -60,6 +60,7 @@ def load_training_splits(dataset_dir: Path, validation_portion: float, rng: np.r
 
 def train_and_test(
     config: TrainingRunConfig,
+    model: SessionRecommender,
     train_adjacency: AdjacencyBuilder,
     splits: TrainingSplits,
     generators: SeededGenerators,
@@ -70,7 +71,10 @@ def train_and_test(
 
     Validation and test graphs always use the plain SR-GNN adjacency, as in the
     thesis, so an enriched run is evaluated on the same graphs as a baseline.
+    The caller builds `model`, before this draws from the shared generators.
     """
+    if model.item_count != config.item_count:
+        raise ValueError(f"the model covers {model.item_count} item ids but the run config has {config.item_count}")
     torch.set_float32_matmul_precision("medium")
     wandb_logger = _wandb_logger(config.tracking)
     run_id = _run_id(wandb_logger)
@@ -82,7 +86,6 @@ def train_and_test(
         wandb_logger.log_hyperparams(config_json)
     logger.info("Run %s writes to %s", run_id, run_directory.path)
 
-    model = build_recommender(config.model, config.recommender, config.item_count, generator=generators.torch)
     module = SessionRecommenderModule(model, config.optimization)
     trainer = build_trainer(
         TrainerConfig(
@@ -97,12 +100,12 @@ def train_and_test(
     batch_size, rng = config.data.batch_size, generators.numpy
     trainer.fit(
         module,
-        train_dataloaders=_session_loader(splits.train, train_adjacency, batch_size, rng, shuffle=True),
-        val_dataloaders=_session_loader(splits.validation, plain_adjacency, batch_size, rng, shuffle=False),
+        train_dataloaders=session_loader(splits.train, train_adjacency, batch_size, rng, shuffle=True),
+        val_dataloaders=session_loader(splits.validation, plain_adjacency, batch_size, rng, shuffle=False),
     )
     trainer.test(
         module,
-        dataloaders=_session_loader(splits.test, plain_adjacency, batch_size, rng, shuffle=False),
+        dataloaders=session_loader(splits.test, plain_adjacency, batch_size, rng, shuffle=False),
         ckpt_path="best",
     )
     if wandb_logger is not None:
@@ -123,7 +126,7 @@ def _run_id(wandb_logger: WandbLogger | None) -> str:
     return wandb_logger.version
 
 
-def _session_loader(
+def session_loader(
     split: SessionSplit, adjacency: AdjacencyBuilder, batch_size: int, rng: np.random.Generator, shuffle: bool
 ) -> DataLoader[SessionGraphBatch]:
     dataset = SessionGraphDataset(split, adjacency)

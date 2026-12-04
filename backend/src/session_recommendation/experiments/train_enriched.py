@@ -11,6 +11,7 @@ from session_recommendation.enrichment.cluster_distance import ClusterDistanceAd
 from session_recommendation.enrichment.item_distance import ItemDistanceAdjacency
 from session_recommendation.enrichment.noise import NoisyAdjacency
 from session_recommendation.enrichment.normalization import AdjacencyNormalization
+from session_recommendation.experiments.model_building import build_recommender
 from session_recommendation.experiments.run_config import EnrichmentConfig, EnrichmentKind, NoiseConfig
 from session_recommendation.experiments.run_directory import resolve_run_directory
 from session_recommendation.experiments.run_loading import load_run
@@ -96,7 +97,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     enrichment = enrichment_config(arguments, _enrichment_source(arguments))
     train_adjacency = _train_adjacency(enrichment, splits.item_count, generators.numpy)
     config = training_run_config(arguments, splits.item_count, enrichment)
-    train_and_test(config, train_adjacency, splits, generators, arguments.outputs_dir, arguments.accelerator)
+    model = build_recommender(config.model, config.recommender, config.item_count, generator=generators.torch)
+    train_and_test(config, model, train_adjacency, splits, generators, arguments.outputs_dir, arguments.accelerator)
 
 
 def _enrichment_source(arguments: argparse.Namespace) -> Path:

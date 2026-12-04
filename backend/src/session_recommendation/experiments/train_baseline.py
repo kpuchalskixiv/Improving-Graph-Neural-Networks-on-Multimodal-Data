@@ -4,6 +4,7 @@ import argparse
 import logging
 from collections.abc import Sequence
 
+from session_recommendation.experiments.model_building import build_recommender
 from session_recommendation.experiments.training_arguments import (
     add_training_arguments,
     dataset_dir,
@@ -26,8 +27,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     generators = seeded_generators(arguments.seed)
     splits = load_training_splits(dataset_dir(arguments), arguments.valid_portion, generators.numpy)
     config = training_run_config(arguments, splits.item_count, enrichment=None)
+    model = build_recommender(config.model, config.recommender, config.item_count, generator=generators.torch)
     train_and_test(
-        config, DegreeNormalizedAdjacency(), splits, generators, arguments.outputs_dir, arguments.accelerator
+        config, model, DegreeNormalizedAdjacency(), splits, generators, arguments.outputs_dir, arguments.accelerator
     )
 
 

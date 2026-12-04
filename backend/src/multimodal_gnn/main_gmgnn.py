@@ -1,5 +1,4 @@
 #!/usr/bin/env python36
-# -*- coding: utf-8 -*-
 """
 Created on July, 2018
 
@@ -14,16 +13,18 @@ import numpy as np
 import pandas as pd
 import pytorch_lightning as pl
 import torch
+import wandb
 from pytorch_lightning.callbacks import (
     EarlyStopping,
     LearningRateMonitor,
     ModelCheckpoint,
 )
+from pytorch_lightning.loggers import WandbLogger
 from sklearn.mixture import GaussianMixture
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-import wandb
+from multimodal_gnn.paths import DATASETS_DIR
 from multimodal_gnn.srgnn_datasets import (
     Augment_Matrix_Dataset,
     Clusters_Matrix_Dataset,
@@ -33,6 +34,9 @@ from multimodal_gnn.srgnn_datasets import (
 from multimodal_gnn.srgnn_model import GMGNN_model
 from multimodal_gnn.utils import calculate_embeddings, load_model, split_validation
 
+_DATALOADER_WORKERS = max((os.cpu_count() or 2) - 2, 0)
+
+
 parser = argparse.ArgumentParser()
 parser.add_argument(
     "--dataset",
@@ -41,12 +45,8 @@ parser.add_argument(
 )
 parser.add_argument("--batchSize", type=int, default=100, help="input batch size")
 parser.add_argument("--hiddenSize", type=int, default=100, help="hidden state size")
-parser.add_argument(
-    "--epoch", type=int, default=30, help="the number of epochs to train for"
-)
-parser.add_argument(
-    "--lr", type=float, default=0.001, help="learning rate"
-)  # [0.001, 0.0005, 0.0001]
+parser.add_argument("--epoch", type=int, default=30, help="the number of epochs to train for")
+parser.add_argument("--lr", type=float, default=0.001, help="learning rate")  # [0.001, 0.0005, 0.0001]
 parser.add_argument("--lr-dc", type=float, default=0.1, help="learning rate decay rate")
 parser.add_argument(
     "--lr-dc-step",
@@ -61,9 +61,7 @@ parser.add_argument(
     help="Shedule of steps after which the learning rate decay",
     nargs="+",
 )
-parser.add_argument(
-    "--l2", type=float, default=1e-5, help="l2 penalty"
-)  # [0.001, 0.0005, 0.0001, 0.00005, 0.00001]
+parser.add_argument("--l2", type=float, default=1e-5, help="l2 penalty")  # [0.001, 0.0005, 0.0001, 0.00005, 0.00001]
 parser.add_argument("--step", type=int, default=1, help="gnn propogation steps")
 parser.add_argument(
     "--patience",
@@ -71,9 +69,7 @@ parser.add_argument(
     default=10,
     help="the number of epoch to wait before early stop ",
 )
-parser.add_argument(
-    "--nonhybrid", action="store_true", help="only use the global preference to predict"
-)
+parser.add_argument("--nonhybrid", action="store_true", help="only use the global preference to predict")
 parser.add_argument("--validation", action="store_true", help="validation")
 parser.add_argument(
     "--valid-portion",
@@ -207,11 +203,15 @@ parser.add_argument(
     type=str,
     default="gmm",
     choices=["gmm", "kmeans", "categories", "raw"],
-    help="Augment with clusters distance based on GMM, KMeans or basic dataset item categories, eventually with raw item2item distance.",
+    help=(
+        "Augment with clusters distance based on GMM, KMeans or basic dataset item categories, "
+        "eventually with raw item2item distance."
+    ),
 )
 
 
-def train_gm(model, dataset, dataloader, run_id, components=[32]):
+def train_gm(model, dataset, dataloader, run_id, opt):
+    components = opt.gmm
     session_emb = []
 
     model.to("cuda")
@@ -231,22 +231,17 @@ def train_gm(model, dataset, dataloader, run_id, components=[32]):
 
 
 def main(flags_str=""):
-    if flags_str:
-        opt = parser.parse_args(flags_str.split())
-    else:
-        opt = parser.parse_args()
+    opt = parser.parse_args(flags_str.split() if flags_str else None)
     print(opt)
 
-    assert (
-        opt.lr_dc_step < opt.patience
-    ), "lr decrease patience is bigger or equal to early stopping patience. Please change either or both"
+    assert opt.lr_dc_step < opt.patience, (
+        "lr decrease patience is bigger or equal to early stopping patience. Please change either or both"
+    )
 
     torch.set_float32_matmul_precision("medium")
-    train_data = pickle.load(open("../datasets/" + opt.dataset + "/train.txt", "rb"))
-    if opt.validation:
-        train_data, valid_data = split_validation(train_data, opt.valid_portion)
-    else:
-        test_data = pickle.load(open("../datasets/" + opt.dataset + "/test.txt", "rb"))
+    with open(f"{DATASETS_DIR}/{opt.dataset}/train.txt", "rb") as file:
+        train_data = pickle.load(file)
+    train_data, valid_data = split_validation(train_data, opt.valid_portion)
 
     if opt.dataset == "amazon_cd":
         n_node = 157661 + 1
@@ -271,15 +266,13 @@ def main(flags_str=""):
 
     embeddings = None
     if opt.pretrained_embeddings:
-        clicks_df = pd.read_csv(f"../datasets/{opt.dataset}/w2v_df.csv")
-        items_in_train = pickle.load(
-            open(f"../datasets/{opt.dataset}/items_in_train.txt", "rb")
-        )
-        item2id = pickle.load(open(f"../datasets/{opt.dataset}/item2id.txt", "rb"))
+        clicks_df = pd.read_csv(f"{DATASETS_DIR}/{opt.dataset}/w2v_df.csv")
+        with open(f"{DATASETS_DIR}/{opt.dataset}/items_in_train.txt", "rb") as file:
+            items_in_train = pickle.load(file)
+        with open(f"{DATASETS_DIR}/{opt.dataset}/item2id.txt", "rb") as file:
+            item2id = pickle.load(file)
 
-        embeddings = calculate_embeddings(
-            opt, clicks_df, items_in_train, item2id, n_node, epochs=10
-        )
+        embeddings = calculate_embeddings(opt, clicks_df, items_in_train, item2id, n_node, epochs=10)
         print("embeddingas calculated")
         del clicks_df
         del items_in_train
@@ -288,12 +281,12 @@ def main(flags_str=""):
     if opt.augment_matrix:
         if opt.augment_alg in ["gmm", "kmeans"]:
             with open(
-                f"../datasets/{opt.dataset}/item_labels_{opt.augment_alg}_{opt.augment_nogmm}_{opt.augment_gmm_init}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
+                f"{DATASETS_DIR}/{opt.dataset}/item_labels_{opt.augment_alg}_{opt.augment_nogmm}_{opt.augment_gmm_init}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
                 "rb",
             ) as f:
                 item_labels = pickle.load(f)
             with open(
-                f"../datasets/{opt.dataset}/cluster_centers_{opt.augment_alg}_{opt.augment_nogmm}_{opt.augment_gmm_init}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
+                f"{DATASETS_DIR}/{opt.dataset}/cluster_centers_{opt.augment_alg}_{opt.augment_nogmm}_{opt.augment_gmm_init}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
                 "rb",
             ) as f:
                 cluster_centers = pickle.load(f)
@@ -323,12 +316,12 @@ def main(flags_str=""):
             del valid_data
         elif opt.augment_alg == "categories":
             with open(
-                f"../datasets/{opt.dataset}/item_labels_{opt.augment_alg}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
+                f"{DATASETS_DIR}/{opt.dataset}/item_labels_{opt.augment_alg}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
                 "rb",
             ) as f:
                 item_labels = pickle.load(f)
             with open(
-                f"../datasets/{opt.dataset}/cluster_centers_{opt.augment_alg}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
+                f"{DATASETS_DIR}/{opt.dataset}/cluster_centers_{opt.augment_alg}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
                 "rb",
             ) as f:
                 cluster_centers = pickle.load(f)
@@ -353,12 +346,12 @@ def main(flags_str=""):
         elif opt.augment_alg == "raw":
             old_model, old_opt = load_model(opt.augment_old_run_id, False)
 
-            assert (
-                old_opt.dataset == opt.dataset
-            ), f"Different datasets used in old ({old_opt.dataset}) and current ({opt.dataset}) models!"
-            assert (
-                old_opt.hiddenSize == opt.hiddenSize
-            ), f"Different hidden size used in old ({old_opt.hiddenSize}) and current ({opt.hiddenSize}) models!"
+            assert old_opt.dataset == opt.dataset, (
+                f"Different datasets used in old ({old_opt.dataset}) and current ({opt.dataset}) models!"
+            )
+            assert old_opt.hiddenSize == opt.hiddenSize, (
+                f"Different hidden size used in old ({old_opt.hiddenSize}) and current ({opt.hiddenSize}) models!"
+            )
 
             emb_model = old_model.model.embedding
             del old_model
@@ -381,7 +374,7 @@ def main(flags_str=""):
             )
             del valid_data
         else:
-            assert False, "Unknown augmentation algorithm!"
+            raise ValueError(f"Unknown augmentation algorithm: {opt.augment_alg}")
     else:
         train_dataset = SRGNN_Map_Dataset(
             train_data,
@@ -396,48 +389,38 @@ def main(flags_str=""):
 
     train_dataloader = DataLoader(
         train_dataset,
-        num_workers=os.cpu_count() - 2,
-        sampler=SRGNN_sampler(
-            train_dataset, opt.batchSize, shuffle=True, drop_last=False
-        ),
+        num_workers=_DATALOADER_WORKERS,
+        sampler=SRGNN_sampler(train_dataset, opt.batchSize, shuffle=True, drop_last=False),
     )
     val_dataloader = DataLoader(
         val_dataset,
-        num_workers=os.cpu_count() - 2,
-        sampler=SRGNN_sampler(
-            val_dataset, opt.batchSize, shuffle=False, drop_last=False
-        ),
+        num_workers=_DATALOADER_WORKERS,
+        sampler=SRGNN_sampler(val_dataset, opt.batchSize, shuffle=False, drop_last=False),
     )
 
-    model = GMGNN_model(
-        opt, n_node, init_embeddings=embeddings, name="GMGNN", **(opt.__dict__)
-    )
-    wandb_logger = pl.loggers.WandbLogger(
-        project="GNN_master", entity="kpuchalskixiv", log_model=True
-    )
+    model = GMGNN_model(opt, n_node, init_embeddings=embeddings, name="GMGNN", **(opt.__dict__))
+    wandb_logger = WandbLogger(project="GNN_master", entity="kpuchalskixiv", log_model=True)
 
     trainer = pl.Trainer(
         max_epochs=opt.epoch,
         limit_train_batches=train_dataset.length // opt.batchSize,
         limit_val_batches=val_dataset.length // opt.batchSize,
         callbacks=[
-            EarlyStopping(
-                monitor="val_hit", patience=opt.patience, mode="max", check_finite=True
-            ),
+            EarlyStopping(monitor="val_hit", patience=opt.patience, mode="max", check_finite=True),
             LearningRateMonitor(),
             ModelCheckpoint(monitor="val_loss", mode="min"),
         ],
         logger=wandb_logger,
     )
 
-    wandb.init(project="GNN_master")
+    run = wandb.init(project="GNN_master")
+    if run is None:
+        raise RuntimeError("W&B run failed to start")
     wandb.define_metric("val_loss", summary="min")
     wandb.define_metric("val_hit", summary="max")
     wandb.define_metric("val_mrr", summary="max")
-    trainer.fit(
-        model=model, train_dataloaders=train_dataloader, val_dataloaders=val_dataloader
-    )
-    run_id = wandb.run.id
+    trainer.fit(model=model, train_dataloaders=train_dataloader, val_dataloaders=val_dataloader)
+    run_id = run.id
 
     print("Finished training. Run id: ", run_id)
     wandb.finish()
@@ -445,11 +428,10 @@ def main(flags_str=""):
         del train_dataset
         del train_dataloader
         model = GMGNN_model.load_from_checkpoint(
-            f"./GNN_master/{run_id}/checkpoints/"
-            + os.listdir(f"./GNN_master/{run_id}/checkpoints/")[0],
+            f"./GNN_master/{run_id}/checkpoints/" + os.listdir(f"./GNN_master/{run_id}/checkpoints/")[0],
             opt=opt,
         )
-        train_gm(model, val_dataset, val_dataloader, run_id, opt.gmm)
+        train_gm(model, val_dataset, val_dataloader, run_id, opt)
     return run_id
 
 

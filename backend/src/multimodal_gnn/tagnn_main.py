@@ -1,5 +1,4 @@
 #!/usr/bin/env python36
-# -*- coding: utf-8 -*-
 """
 Created on July, 2018
 
@@ -8,36 +7,38 @@ Created on July, 2018
 
 import os
 import pickle
-from parser import parser
 
 import pytorch_lightning as pl
 import torch
+import wandb
 from pytorch_lightning.callbacks import (
     EarlyStopping,
     LearningRateMonitor,
     ModelCheckpoint,
 )
+from pytorch_lightning.loggers import WandbLogger
 from torch.utils.data import DataLoader
 
-import wandb
+from multimodal_gnn.parser import parser
+from multimodal_gnn.paths import DATASETS_DIR
 from multimodal_gnn.srgnn_datasets import SRGNN_Map_Dataset, SRGNN_sampler
 from multimodal_gnn.tagnn_model import TAGNN_model
 from multimodal_gnn.utils import calculate_embeddings, get_dataset, split_validation
 
+_DATALOADER_WORKERS = max((os.cpu_count() or 2) - 2, 0)
+
 
 def main(flags_str=""):
-    if flags_str:
-        opt = parser.parse_args(flags_str.split())
-    else:
-        opt = parser.parse_args()
+    opt = parser.parse_args(flags_str.split() if flags_str else None)
     print(opt)
 
-    assert (
-        opt.lr_dc_step < opt.patience
-    ), "lr decrease patience is bigger or equal to early stopping patience. Please change either or both"
+    assert opt.lr_dc_step < opt.patience, (
+        "lr decrease patience is bigger or equal to early stopping patience. Please change either or both"
+    )
 
     torch.set_float32_matmul_precision("medium")
-    train_data = pickle.load(open("../datasets/" + opt.dataset + "/train.txt", "rb"))
+    with open(f"{DATASETS_DIR}/{opt.dataset}/train.txt", "rb") as file:
+        train_data = pickle.load(file)
     train_data, valid_data = split_validation(train_data, opt.valid_portion)
 
     if opt.dataset == "amazon_cd":
@@ -65,15 +66,14 @@ def main(flags_str=""):
 
     embeddings = None
     if opt.pretrained_embeddings:
-        clicks_df = pickle.load(open(f"../datasets/{opt.dataset}/yoo_df.txt", "rb"))
-        items_in_train = pickle.load(
-            open(f"../datasets/{opt.dataset}/items_in_train.txt", "rb")
-        )
-        item2id = pickle.load(open(f"../datasets/{opt.dataset}/item2id.txt", "rb"))
+        with open(f"{DATASETS_DIR}/{opt.dataset}/yoo_df.txt", "rb") as file:
+            clicks_df = pickle.load(file)
+        with open(f"{DATASETS_DIR}/{opt.dataset}/items_in_train.txt", "rb") as file:
+            items_in_train = pickle.load(file)
+        with open(f"{DATASETS_DIR}/{opt.dataset}/item2id.txt", "rb") as file:
+            item2id = pickle.load(file)
 
-        embeddings = calculate_embeddings(
-            opt, clicks_df, items_in_train, item2id, n_node, epochs=10
-        )
+        embeddings = calculate_embeddings(opt, clicks_df, items_in_train, item2id, n_node, epochs=10)
         print("embeddingas calculated")
         del clicks_df
         del items_in_train
@@ -86,47 +86,37 @@ def main(flags_str=""):
 
     train_dataloader = DataLoader(
         train_dataset,
-        num_workers=os.cpu_count() - 2,
-        sampler=SRGNN_sampler(
-            train_dataset, opt.batchSize, shuffle=True, drop_last=False
-        ),
+        num_workers=_DATALOADER_WORKERS,
+        sampler=SRGNN_sampler(train_dataset, opt.batchSize, shuffle=True, drop_last=False),
     )
     val_dataloader = DataLoader(
         val_dataset,
-        num_workers=os.cpu_count() - 2,
-        sampler=SRGNN_sampler(
-            val_dataset, opt.batchSize, shuffle=False, drop_last=False
-        ),
+        num_workers=_DATALOADER_WORKERS,
+        sampler=SRGNN_sampler(val_dataset, opt.batchSize, shuffle=False, drop_last=False),
     )
 
-    model = TAGNN_model(
-        opt, n_node, init_embeddings=embeddings, name="TAGNN", **(opt.__dict__)
-    )
-    wandb_logger = pl.loggers.WandbLogger(
-        project="GNN_master", entity="kpuchalskixiv", log_model=True
-    )
+    model = TAGNN_model(opt, n_node, init_embeddings=embeddings, name="TAGNN", **(opt.__dict__))
+    wandb_logger = WandbLogger(project="GNN_master", entity="kpuchalskixiv", log_model=True)
 
     trainer = pl.Trainer(
         max_epochs=60,
         limit_train_batches=train_dataset.length // opt.batchSize,
         limit_val_batches=val_dataset.length // opt.batchSize,
         callbacks=[
-            EarlyStopping(
-                monitor="val_hit", patience=opt.patience, mode="max", check_finite=True
-            ),
+            EarlyStopping(monitor="val_hit", patience=opt.patience, mode="max", check_finite=True),
             LearningRateMonitor(),
             ModelCheckpoint(monitor="val_loss", mode="min"),
         ],
         logger=wandb_logger,
     )
-    wandb.init(project="GNN_master")
+    run = wandb.init(project="GNN_master")
+    if run is None:
+        raise RuntimeError("W&B run failed to start")
     wandb.define_metric("val_loss", summary="min")
     wandb.define_metric("val_hit", summary="max")
     wandb.define_metric("val_mrr", summary="max")
-    trainer.fit(
-        model=model, train_dataloaders=train_dataloader, val_dataloaders=val_dataloader
-    )
-    run_id = wandb.run.id
+    trainer.fit(model=model, train_dataloaders=train_dataloader, val_dataloaders=val_dataloader)
+    run_id = run.id
     print("Finished training. Run id: ", run_id)
     wandb.finish()
     return run_id

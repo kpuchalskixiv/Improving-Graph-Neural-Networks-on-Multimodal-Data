@@ -1,5 +1,4 @@
 #!/usr/bin/env python36
-# -*- coding: utf-8 -*-
 """
 Created on July, 2018
 
@@ -15,6 +14,7 @@ import pandas as pd
 import yaml
 
 from multimodal_gnn.item2vec import Item2Vec
+from multimodal_gnn.paths import DATASETS_DIR
 from multimodal_gnn.srgnn_datasets import (
     Augment_Matrix_Dataset,
     Clusters_Matrix_Dataset,
@@ -35,7 +35,7 @@ class fake_parser:
         lr_dc=0.1,
         lr_dc_step=3,
         lr_scheduler="step",
-        lr_milestones=[2, 5, 8],
+        lr_milestones=(2, 5, 8),
         l2=1e-5,
         step=1,
         patience=6,
@@ -72,7 +72,7 @@ class fake_parser:
         self.lr_dc = lr_dc
         self.lr_dc_step = lr_dc_step
         self.lr_scheduler = lr_scheduler
-        self.lr_milestones = (lr_milestones,)
+        self.lr_milestones = lr_milestones
         self.l2 = l2
         self.step = step
         self.patience = patience
@@ -112,12 +112,10 @@ def build_graph(train_data):
                 weight = graph.get_edge_data(seq[i], seq[i + 1])["weight"] + 1
             graph.add_edge(seq[i], seq[i + 1], weight=weight)
     for node in graph.nodes:
-        sum = 0
-        for j, i in graph.in_edges(node):
-            sum += graph.get_edge_data(j, i)["weight"]
-        if sum != 0:
-            for j, i in graph.in_edges(i):
-                graph.add_edge(j, i, weight=graph.get_edge_data(j, i)["weight"] / sum)
+        incoming_weight = sum(graph.get_edge_data(source, target)["weight"] for source, target in graph.in_edges(node))
+        if incoming_weight != 0:
+            for source, target in graph.in_edges(node):
+                graph.add_edge(source, target, weight=graph.get_edge_data(source, target)["weight"] / incoming_weight)
     return graph
 
 
@@ -127,9 +125,7 @@ def data_masks(all_usr_pois, item_tail):
     print("data masking 1")
     len_max = max(us_lens)
     print("data masking 2")
-    us_pois = np.asarray(
-        [upois + item_tail * (len_max - le) for upois, le in zip(all_usr_pois, us_lens)]
-    )
+    us_pois = np.asarray([upois + item_tail * (len_max - le) for upois, le in zip(all_usr_pois, us_lens, strict=True)])
     print("data masking 3")
     us_msks = np.asarray([[1] * le + [0] * (len_max - le) for le in us_lens])
     del us_lens
@@ -137,11 +133,11 @@ def data_masks(all_usr_pois, item_tail):
     return us_pois, us_msks, len_max
 
 
-def split_validation(train_set, valid_portion):
+def split_validation(train_set, valid_portion, rng: np.random.Generator | None = None):
+    rng = rng or np.random.default_rng()
     train_set_x, train_set_y = train_set
     n_samples = len(train_set_x)
-    sidx = np.arange(n_samples, dtype="int32")
-    np.random.shuffle(sidx)
+    sidx = rng.permutation(n_samples)
     n_train = int(np.round(n_samples * (1.0 - valid_portion)))
     valid_set_x = [train_set_x[s] for s in sidx[n_train:]]
     valid_set_y = [train_set_y[s] for s in sidx[n_train:]]
@@ -158,22 +154,19 @@ def normalize(embeddings, new_mean=0, new_std=1):
     return embeddings
 
 
-def calculate_embeddings(opt, clicks_pdf, items_in_train, item2id, n_node, epochs=3):
+def calculate_embeddings(
+    opt, clicks_pdf, items_in_train, item2id, n_node, epochs=3, rng: np.random.Generator | None = None
+):
+    rng = rng or np.random.default_rng()
     embedding_model = Item2Vec(vector_size=opt.hiddenSize)
-    embedding_model.train(
-        clicks_pdf, item_col="item_id", user_col="session_id", epochs=epochs
-    )
+    embedding_model.train(clicks_pdf, item_col="item_id", user_col="session_id", epochs=epochs)
     embeddings_pdf = embedding_model.generate_item_embeddings()
     embeddings_pdf = embeddings_pdf.loc[embeddings_pdf.index.isin(items_in_train)]
-    embeddings_pdf = pd.DataFrame(
-        normalize(embeddings_pdf.values), index=embeddings_pdf.index
-    )
+    embeddings_pdf = pd.DataFrame(normalize(embeddings_pdf.values), index=embeddings_pdf.index)
 
-    embeddings_pdf.index = map(
-        lambda item_id: item2id[str(item_id)], embeddings_pdf.index
-    )
+    embeddings_pdf.index = pd.Index([item2id[str(item_id)] for item_id in embeddings_pdf.index])
 
-    embeddings = np.random.standard_normal((n_node, opt.hiddenSize))
+    embeddings = rng.standard_normal((n_node, opt.hiddenSize))
     embeddings[embeddings_pdf.index] = embeddings_pdf.values
 
     return embeddings
@@ -182,17 +175,17 @@ def calculate_embeddings(opt, clicks_pdf, items_in_train, item2id, n_node, epoch
 def load_model(run_id, tagnn=False):
     if len(run_id.split("-")) == 1:
         full_run_id = [x for x in os.listdir("./wandb") if run_id in x][0]
-        with open(f"./wandb/{full_run_id}/files/config.yaml", "r") as stream:
+        with open(f"./wandb/{full_run_id}/files/config.yaml") as stream:
             config = yaml.safe_load(stream)
     else:
-        with open(f"./wandb/{run_id}/files/config.yaml", "r") as stream:
+        with open(f"./wandb/{run_id}/files/config.yaml") as stream:
             config = yaml.safe_load(stream)
 
     keys = list(config.keys())
     if config["name"]["value"] == "TAGNN":
         tagnn = True
     for k in keys:
-        if k not in fake_parser().__dict__.keys():
+        if k not in fake_parser().__dict__:
             del config[k]
         else:
             config[k] = config[k]["value"]
@@ -219,15 +212,15 @@ def load_model(run_id, tagnn=False):
 def load_model_gm(run_id, tagnn=False):
     if len(run_id.split("-")) == 1:
         full_run_id = [x for x in os.listdir("./wandb") if run_id in x][0]
-        with open(f"./wandb/{full_run_id}/files/config.yaml", "r") as stream:
+        with open(f"./wandb/{full_run_id}/files/config.yaml") as stream:
             config = yaml.safe_load(stream)
     else:
-        with open(f"./wandb/{run_id}/files/config.yaml", "r") as stream:
+        with open(f"./wandb/{run_id}/files/config.yaml") as stream:
             config = yaml.safe_load(stream)
 
     keys = list(config.keys())
     for k in keys:
-        if k not in fake_parser().__dict__.keys():
+        if k not in fake_parser().__dict__:
             del config[k]
         else:
             config[k] = config[k]["value"]
@@ -253,17 +246,18 @@ def load_model_gm(run_id, tagnn=False):
 
 def get_dataset(opt, data=None, shuffle=False):
     if not data:
-        data = pickle.load(open("../datasets/" + opt.dataset + "/test.txt", "rb"))
+        with open(f"{DATASETS_DIR}/{opt.dataset}/test.txt", "rb") as file:
+            data = pickle.load(file)
 
     if opt.augment_matrix:
         if opt.augment_alg == "gmm":
             with open(
-                f"../datasets/{opt.dataset}/item_labels_{opt.augment_alg}_{opt.augment_nogmm}_{opt.augment_gmm_init}_{opt.augment_gmm_covariance}_{opt.augment_gmm_tol}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
+                f"{DATASETS_DIR}/{opt.dataset}/item_labels_{opt.augment_alg}_{opt.augment_nogmm}_{opt.augment_gmm_init}_{opt.augment_gmm_covariance}_{opt.augment_gmm_tol}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
                 "rb",
             ) as f:
                 item_labels = pickle.load(f)
             with open(
-                f"../datasets/{opt.dataset}/cluster_centers_{opt.augment_alg}_{opt.augment_nogmm}_{opt.augment_gmm_init}_{opt.augment_gmm_covariance}_{opt.augment_gmm_tol}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
+                f"{DATASETS_DIR}/{opt.dataset}/cluster_centers_{opt.augment_alg}_{opt.augment_nogmm}_{opt.augment_gmm_init}_{opt.augment_gmm_covariance}_{opt.augment_gmm_tol}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
                 "rb",
             ) as f:
                 cluster_centers = pickle.load(f)
@@ -283,12 +277,12 @@ def get_dataset(opt, data=None, shuffle=False):
             )
         elif opt.augment_alg == "kmeans":
             with open(
-                f"../datasets/{opt.dataset}/item_labels_{opt.augment_alg}_{opt.augment_nogmm}_{opt.augment_gmm_init}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
+                f"{DATASETS_DIR}/{opt.dataset}/item_labels_{opt.augment_alg}_{opt.augment_nogmm}_{opt.augment_gmm_init}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
                 "rb",
             ) as f:
                 item_labels = pickle.load(f)
             with open(
-                f"../datasets/{opt.dataset}/cluster_centers_{opt.augment_alg}_{opt.augment_nogmm}_{opt.augment_gmm_init}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
+                f"{DATASETS_DIR}/{opt.dataset}/cluster_centers_{opt.augment_alg}_{opt.augment_nogmm}_{opt.augment_gmm_init}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
                 "rb",
             ) as f:
                 cluster_centers = pickle.load(f)
@@ -308,12 +302,12 @@ def get_dataset(opt, data=None, shuffle=False):
             )
         elif opt.augment_alg == "categories":
             with open(
-                f"../datasets/{opt.dataset}/item_labels_{opt.augment_alg}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
+                f"{DATASETS_DIR}/{opt.dataset}/item_labels_{opt.augment_alg}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
                 "rb",
             ) as f:
                 item_labels = pickle.load(f)
             with open(
-                f"../datasets/{opt.dataset}/cluster_centers_{opt.augment_alg}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
+                f"{DATASETS_DIR}/{opt.dataset}/cluster_centers_{opt.augment_alg}_{opt.hiddenSize}_{opt.augment_old_run_id.split('-')[-1]}.txt",
                 "rb",
             ) as f:
                 cluster_centers = pickle.load(f)
@@ -333,12 +327,12 @@ def get_dataset(opt, data=None, shuffle=False):
             )
         elif opt.augment_alg == "raw":
             old_model, old_opt = load_model(opt.augment_old_run_id, False)
-            assert (
-                old_opt.dataset == opt.dataset
-            ), f"Different datasets used in old ({old_opt.dataset}) and current ({opt.dataset}) models!"
-            assert (
-                old_opt.hiddenSize == opt.hiddenSize
-            ), f"Different hidden size used in old ({old_opt.hiddenSize}) and current ({opt.hiddenSize}) models!"
+            assert old_opt.dataset == opt.dataset, (
+                f"Different datasets used in old ({old_opt.dataset}) and current ({opt.dataset}) models!"
+            )
+            assert old_opt.hiddenSize == opt.hiddenSize, (
+                f"Different hidden size used in old ({old_opt.hiddenSize}) and current ({opt.hiddenSize}) models!"
+            )
 
             emb_model = old_model.model.embedding
             del old_model
@@ -355,14 +349,14 @@ def get_dataset(opt, data=None, shuffle=False):
                 shuffle=shuffle,
             )
         else:
-            assert False, "Unknown augmentation algorithm!"
+            raise ValueError(f"Unknown augmentation algorithm: {opt.augment_alg}")
     else:
         dataset = SRGNN_Map_Dataset(data=data, shuffle=shuffle)
     return dataset
 
 
 def load_model_tagnn(run_id):
-    with open(f"./wandb/{run_id}/files/config.yaml", "r") as stream:
+    with open(f"./wandb/{run_id}/files/config.yaml") as stream:
         config = yaml.safe_load(stream)
 
     keys = list(config.keys())
@@ -370,7 +364,7 @@ def load_model_tagnn(run_id):
         if k == "old_run_id":
             config["augment_old_run_id"] = config[k]["value"]
             del config[k]
-        elif k not in fake_parser().__dict__.keys():
+        elif k not in fake_parser().__dict__:
             del config[k]
         else:
             config[k] = config[k]["value"]

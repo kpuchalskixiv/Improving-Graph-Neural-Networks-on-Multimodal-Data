@@ -5,8 +5,8 @@ import numpy as np
 import torch
 from sklearn.mixture import GaussianMixture
 
-from multimodal_gnn.paths import DATASETS_DIR
-from multimodal_gnn.utils import load_model
+from session_recommendation.paths import DATASETS_DIR
+from session_recommendation.utils import load_model
 
 torch.set_float32_matmul_precision("medium")
 

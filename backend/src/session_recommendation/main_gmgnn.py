@@ -24,15 +24,15 @@ from sklearn.mixture import GaussianMixture
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-from multimodal_gnn.paths import DATASETS_DIR
-from multimodal_gnn.srgnn_datasets import (
+from session_recommendation.paths import DATASETS_DIR
+from session_recommendation.srgnn_datasets import (
     Augment_Matrix_Dataset,
     Clusters_Matrix_Dataset,
     SRGNN_Map_Dataset,
     SRGNN_sampler,
 )
-from multimodal_gnn.srgnn_model import GMGNN_model
-from multimodal_gnn.utils import calculate_embeddings, load_model, split_validation
+from session_recommendation.srgnn_model import GMGNN_model
+from session_recommendation.utils import calculate_embeddings, load_model, split_validation
 
 _DATALOADER_WORKERS = max((os.cpu_count() or 2) - 2, 0)
 

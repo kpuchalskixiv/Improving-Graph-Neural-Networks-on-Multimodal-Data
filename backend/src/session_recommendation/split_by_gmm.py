@@ -10,10 +10,10 @@ import yaml
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-from multimodal_gnn.paths import DATASETS_DIR
-from multimodal_gnn.srgnn_datasets import SRGNN_Map_Dataset, SRGNN_sampler
-from multimodal_gnn.srgnn_model import SRGNN_model
-from multimodal_gnn.utils import fake_parser
+from session_recommendation.paths import DATASETS_DIR
+from session_recommendation.srgnn_datasets import SRGNN_Map_Dataset, SRGNN_sampler
+from session_recommendation.srgnn_model import SRGNN_model
+from session_recommendation.utils import fake_parser
 
 _DATALOADER_WORKERS = os.cpu_count() or 1
 

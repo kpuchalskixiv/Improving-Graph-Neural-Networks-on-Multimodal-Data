@@ -13,15 +13,15 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from multimodal_gnn.item2vec import Item2Vec
-from multimodal_gnn.paths import DATASETS_DIR
-from multimodal_gnn.srgnn_datasets import (
+from session_recommendation.item2vec import Item2Vec
+from session_recommendation.paths import DATASETS_DIR
+from session_recommendation.srgnn_datasets import (
     Augment_Matrix_Dataset,
     Clusters_Matrix_Dataset,
     SRGNN_Map_Dataset,
 )
-from multimodal_gnn.srgnn_model import GMGNN_model, SRGNN_model
-from multimodal_gnn.tagnn_model import TAGNN_model
+from session_recommendation.srgnn_model import GMGNN_model, SRGNN_model
+from session_recommendation.tagnn_model import TAGNN_model
 
 
 class fake_parser:

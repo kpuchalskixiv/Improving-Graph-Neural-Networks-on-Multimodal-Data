@@ -15,7 +15,7 @@ sume is multimodality in case of session data. Suggested solution introduces met
 Full thesis attached as PDF.
 
 # Source Code
-Python package `multimodal_gnn` under `backend/`, managed with [`uv`](https://docs.astral.sh/uv/), as well as some notebooks with potential usage and analysis of results.
+Python package `session_recommendation` under `backend/`, managed with [`uv`](https://docs.astral.sh/uv/), as well as some notebooks with potential usage and analysis of results.
 Code based on  [Session-based Recommendation with Graph Neural Networks](https://arxiv.org/abs/1811.00855) available at https://github.com/CRIPAC-DIG/SR-GNN/tree/master, updated with newer version of `torch` as well as `pytorch-lightning`.
 
 # Setup
@@ -28,7 +28,7 @@ Development rules for humans and coding agents live in `AGENTS.md` files at the 
 
 # Usage
 Example training runs are shown in `notebooks/run_all.ipynb`, evaluation&testing (based on wandb logger) in `notebooks/final_results.ipynb`.
-To invoke single training simply run `python ./backend/src/multimodal_gnn/srgnn_main.py ` with hyperparameters of your choosing.
+To invoke single training simply run `python ./backend/src/session_recommendation/srgnn_main.py ` with hyperparameters of your choosing.
 You may refer to original repository for extra instructions.
 
 # Weights & Biases

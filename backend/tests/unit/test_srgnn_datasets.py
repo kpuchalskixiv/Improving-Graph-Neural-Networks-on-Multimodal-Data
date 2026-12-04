@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from multimodal_gnn.srgnn_datasets import SRGNN_sampler
+from session_recommendation.srgnn_datasets import SRGNN_sampler
 
 
 @dataclass(frozen=True, slots=True)

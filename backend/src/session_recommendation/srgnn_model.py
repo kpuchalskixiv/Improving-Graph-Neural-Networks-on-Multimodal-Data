@@ -14,7 +14,7 @@ import torch.nn.functional as F
 from torch import nn
 from torch.nn import Module, Parameter
 
-from multimodal_gnn.paths import DATASETS_DIR
+from session_recommendation.paths import DATASETS_DIR
 
 
 class GNN(Module):

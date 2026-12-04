@@ -8,6 +8,8 @@ Created on July, 2018
 import os
 import pickle
 
+import numpy as np
+import pandas as pd
 import pytorch_lightning as pl
 import torch
 import wandb
@@ -17,15 +19,37 @@ from pytorch_lightning.callbacks import (
     ModelCheckpoint,
 )
 from pytorch_lightning.loggers import WandbLogger
+from sklearn.mixture import GaussianMixture
 from torch.utils.data import DataLoader
+from tqdm import tqdm
 
-from multimodal_gnn.parser import parser
-from multimodal_gnn.paths import DATASETS_DIR
-from multimodal_gnn.srgnn_datasets import SRGNN_Map_Dataset, SRGNN_sampler
-from multimodal_gnn.tagnn_model import TAGNN_model
-from multimodal_gnn.utils import calculate_embeddings, get_dataset, split_validation
+from session_recommendation.parser import parser
+from session_recommendation.paths import DATASETS_DIR
+from session_recommendation.srgnn_datasets import SRGNN_Map_Dataset, SRGNN_sampler
+from session_recommendation.srgnn_model import SRGNN_model
+from session_recommendation.utils import calculate_embeddings, get_dataset, split_validation
 
 _DATALOADER_WORKERS = max((os.cpu_count() or 2) - 2, 0)
+
+
+def train_gm(model, dataset, dataloader, run_id, opt):
+    components = opt.gmm
+    session_emb = []
+
+    model.to("cuda")
+    for batch in tqdm(dataloader, total=dataset.length // opt.batchSize):
+        batch = [b.to("cuda") for b in batch]
+        session_emb.append(model.get_session_embeddings(batch).cpu().detach().numpy())
+    session_emb = np.concatenate(session_emb)
+
+    for n_comp in components:
+        gm = GaussianMixture(n_components=n_comp, n_init=2, init_params="k-means++")
+        _ = gm.fit_predict(session_emb)
+        with open(
+            f"./GMMs/gmm_val_{gm.n_components}_{gm.init_params}_{opt.hiddenSize}_{opt.dataset}_{opt.augment_matrix}_{run_id}.gmm",
+            "wb",
+        ) as gmm_file:
+            pickle.dump(gm, gmm_file)
 
 
 def main(flags_str=""):
@@ -39,6 +63,7 @@ def main(flags_str=""):
     torch.set_float32_matmul_precision("medium")
     with open(f"{DATASETS_DIR}/{opt.dataset}/train.txt", "rb") as file:
         train_data = pickle.load(file)
+
     train_data, valid_data = split_validation(train_data, opt.valid_portion)
 
     if opt.dataset == "amazon_cd":
@@ -66,8 +91,7 @@ def main(flags_str=""):
 
     embeddings = None
     if opt.pretrained_embeddings:
-        with open(f"{DATASETS_DIR}/{opt.dataset}/yoo_df.txt", "rb") as file:
-            clicks_df = pickle.load(file)
+        clicks_df = pd.read_csv(f"{DATASETS_DIR}/{opt.dataset}/w2v_df.csv")
         with open(f"{DATASETS_DIR}/{opt.dataset}/items_in_train.txt", "rb") as file:
             items_in_train = pickle.load(file)
         with open(f"{DATASETS_DIR}/{opt.dataset}/item2id.txt", "rb") as file:
@@ -87,7 +111,7 @@ def main(flags_str=""):
     train_dataloader = DataLoader(
         train_dataset,
         num_workers=_DATALOADER_WORKERS,
-        sampler=SRGNN_sampler(train_dataset, opt.batchSize, shuffle=True, drop_last=False),
+        sampler=SRGNN_sampler(train_dataset, opt.batchSize, shuffle=True, drop_last=True),
     )
     val_dataloader = DataLoader(
         val_dataset,
@@ -95,11 +119,11 @@ def main(flags_str=""):
         sampler=SRGNN_sampler(val_dataset, opt.batchSize, shuffle=False, drop_last=False),
     )
 
-    model = TAGNN_model(opt, n_node, init_embeddings=embeddings, name="TAGNN", **(opt.__dict__))
+    model = SRGNN_model(opt, n_node, init_embeddings=embeddings, name="SRGNN", **(opt.__dict__))
     wandb_logger = WandbLogger(project="GNN_master", entity="kpuchalskixiv", log_model=True)
 
     trainer = pl.Trainer(
-        max_epochs=60,
+        max_epochs=opt.epoch,
         limit_train_batches=train_dataset.length // opt.batchSize,
         limit_val_batches=val_dataset.length // opt.batchSize,
         callbacks=[
@@ -109,6 +133,7 @@ def main(flags_str=""):
         ],
         logger=wandb_logger,
     )
+
     run = wandb.init(project="GNN_master")
     if run is None:
         raise RuntimeError("W&B run failed to start")
@@ -117,8 +142,17 @@ def main(flags_str=""):
     wandb.define_metric("val_mrr", summary="max")
     trainer.fit(model=model, train_dataloaders=train_dataloader, val_dataloaders=val_dataloader)
     run_id = run.id
+
     print("Finished training. Run id: ", run_id)
     wandb.finish()
+    if opt.gmm:
+        del train_dataset
+        del train_dataloader
+        model = SRGNN_model.load_from_checkpoint(
+            f"./GNN_master/{run_id}/checkpoints/" + os.listdir(f"./GNN_master/{run_id}/checkpoints/")[0],
+            opt=opt,
+        )
+        train_gm(model, val_dataset, val_dataloader, run_id, opt)
     return run_id
 
 

@@ -1,5 +1,5 @@
 [project]
-name = "multimodal-gnn"
+name = "session-recommendation"
 version = "0.1.0"
 description = "Session-based recommendation experiments: enriching a second training pass with knowledge extracted from the first."
 readme = "../README.md"

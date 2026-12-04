@@ -2,7 +2,7 @@
 
 These instructions apply under `backend/tests/` in addition to `backend/AGENTS.md` and the repository root instructions. The Python conventions in `backend/AGENTS.md` govern test code exactly as they govern production code.
 
-Each suite has a directory of its own, so where a test lives says what it may reach: `tests/unit/` and `tests/integration/`. Both mirror the structure of `src/multimodal_gnn/`. A test is placed by what it needs, never by what it covers: one module's unit and integration tests live in the two suites under the same relative path.
+Each suite has a directory of its own, so where a test lives says what it may reach: `tests/unit/` and `tests/integration/`. Both mirror the structure of `src/session_recommendation/`. A test is placed by what it needs, never by what it covers: one module's unit and integration tests live in the two suites under the same relative path.
 
 ## What needs tests
 

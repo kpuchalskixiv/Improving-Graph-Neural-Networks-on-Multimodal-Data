@@ -8,6 +8,7 @@ Each suite has a directory of its own, so where a test lives says what it may re
 
 - The core library needs tests with every behavior change, feature, and bug fix: turning sessions into model inputs, building and augmenting session graphs, extracting knowledge from a trained model, the forward pass of a model, and the metrics.
 - Training scripts, command-line entry points, notebooks, and one-off experiments do not, as long as they stay thin.
+- `legacy/` is exempt from tests. A legacy experiment is verified by a short run instead.
 
 ## Unit tests
 

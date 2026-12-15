@@ -47,8 +47,6 @@ These govern every `.py` file under `backend/`, production and test code alike.
 
 - Never load a notebook's raw content into an agent's context: no reading, `cat`, `head`, or `grep` of an `.ipynb` file, by an agent or the subagents it dispatches. Cell outputs can be massive and burn through tokens.
 - Inspect a notebook through a script that prints only its cell sources, one cell at a time, and review a change to one as a diff of cell sources. Clear outputs before reading or editing, and execute cells only through a script that reports pass or fail and the last line of a traceback.
-- Commit notebooks with their outputs cleared.
-
 ## Architecture
 
 - The importable code lives in the `session_recommendation` package under `backend/src/`. Training scripts, command-line entry points, and notebooks are thin: they parse arguments, build configuration, and wire the library together, and hold no modelling, data, or evaluation logic.

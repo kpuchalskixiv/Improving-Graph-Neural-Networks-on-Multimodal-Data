@@ -32,7 +32,7 @@ def cluster_by_category(
         item_labels=item_labels,
         cluster_centers=cluster_centers,
         metadata=KnowledgeMetadata(
-            algorithm="categories",
+            algorithm="category",
             dataset=source.dataset,
             hidden_size=source.hidden_size,
             source_run_id=source.source_run_id,

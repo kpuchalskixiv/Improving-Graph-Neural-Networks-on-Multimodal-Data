@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 import torch
 
@@ -7,9 +9,9 @@ from session_recommendation.experiments.legacy_run_translation import (
 )
 from session_recommendation.experiments.run_config import ModelName
 from session_recommendation.models.weight_init import WeightInit
-from session_recommendation.paths import DATASETS_DIR
 from session_recommendation.training.module import LearningRateSchedule
 
+DATASETS_DIR = Path("/datasets")
 THESIS_CONFIG = {
     "name": "TAGNN",
     "dataset": "diginetica",
@@ -38,7 +40,7 @@ def test_run_config_translation_maps_thesis_names_to_new_parts() -> None:
     item_count = 9
 
     # Act
-    config = translate_run_config(THESIS_CONFIG, item_count)
+    config = translate_run_config(THESIS_CONFIG, item_count, DATASETS_DIR)
 
     # Assert
     assert config.model is ModelName.TAGNN
@@ -68,7 +70,7 @@ def test_run_config_translation_applies_thesis_defaults_to_missing_keys() -> Non
     thesis_config = {"hiddenSize": 4}
 
     # Act
-    config = translate_run_config(thesis_config, 6)
+    config = translate_run_config(thesis_config, 6, DATASETS_DIR)
 
     # Assert
     assert config.model is ModelName.SRGNN
@@ -84,7 +86,7 @@ def test_run_config_translation_rejects_gm_gnn_runs() -> None:
 
     # Act / Assert
     with pytest.raises(ValueError, match="GM-GNN"):
-        translate_run_config(thesis_config, 6)
+        translate_run_config(thesis_config, 6, DATASETS_DIR)
 
 
 def test_run_config_translation_rejects_unknown_scheduler() -> None:
@@ -93,7 +95,7 @@ def test_run_config_translation_rejects_unknown_scheduler() -> None:
 
     # Act / Assert
     with pytest.raises(ValueError, match="cosine"):
-        translate_run_config(thesis_config, 6)
+        translate_run_config(thesis_config, 6, DATASETS_DIR)
 
 
 def _thesis_state_dict() -> dict[str, torch.Tensor]:

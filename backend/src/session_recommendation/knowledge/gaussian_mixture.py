@@ -41,7 +41,7 @@ def cluster_with_gmm(
         item_labels=item_labels,
         cluster_centers=np.asarray(gaussian_mixture.means_, dtype=np.float64),
         metadata=KnowledgeMetadata(
-            algorithm="gaussian_mixture",
+            algorithm="gmm",
             dataset=source.dataset,
             hidden_size=source.hidden_size,
             source_run_id=source.source_run_id,

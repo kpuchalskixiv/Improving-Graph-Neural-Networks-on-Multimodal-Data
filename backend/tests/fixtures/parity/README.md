@@ -1,7 +1,7 @@
 # Parity fixtures
 
 Outputs of the thesis datasets (`SRGNN_Map_Dataset`, `Clusters_Matrix_Dataset`, `Augment_Matrix_Dataset`
-of the thesis code at commit `5059081`, which can no longer be regenerated in-tree) on the first 50 prefix examples of the `sample` dataset, recorded
+of the thesis code on `main` at commit `84d25e1` (package `multimodal_gnn`), which can no longer be regenerated in-tree) on the first 50 prefix examples of the `sample` dataset, recorded
 on 2026-12-04. `tests/integration/test_parity.py` asserts that the session-graph datasets and the
 enrichment builders reproduce them.
 

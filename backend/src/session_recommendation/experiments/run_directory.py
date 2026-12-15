@@ -3,6 +3,7 @@ from pathlib import Path
 
 _RUNS_DIR = "runs"
 _CONFIG_FILE = "config.json"
+_LEGACY_FILE = "legacy.json"
 _CHECKPOINTS_DIR = "checkpoints"
 _CHECKPOINT_SUFFIX = ".ckpt"
 
@@ -20,6 +21,11 @@ class RunDirectory:
     @property
     def config_file(self) -> Path:
         return self.path / _CONFIG_FILE
+
+    @property
+    def legacy_file(self) -> Path:
+        """Written by the `legacy` entry points to describe what `config.json` alone cannot."""
+        return self.path / _LEGACY_FILE
 
     @property
     def checkpoints_dir(self) -> Path:

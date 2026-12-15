@@ -129,7 +129,7 @@ def _base_validation_split(base: TrainingRunConfig) -> SessionSplit:
     if base.data.validation_portion <= 0:
         raise ValueError("the base run held out no validation sessions, so there is nothing to fit the GMM on")
     return load_training_splits(
-        base.data.dataset_dir, base.data.validation_portion, seeded_generators(base.seed).numpy
+        base.data.dataset_dir, base.data.validation_portion, np.random.default_rng(base.seed)
     ).validation
 
 

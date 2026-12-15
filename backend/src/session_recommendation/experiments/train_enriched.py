@@ -113,6 +113,8 @@ def _train_adjacency(enrichment: EnrichmentConfig, item_count: int, rng: np.rand
     enriched = _enriched_adjacency(enrichment, item_count, rng)
     noise = enrichment.noise
     if noise.std == 0:
+        if noise.probability > 0:
+            logger.warning("--augment-noise-p is %s but --augment-std is 0, so no noise is added", noise.probability)
         return enriched
     if noise.probability == 0:
         logger.warning("--augment-std is %s but --augment-noise-p is 0, so no noise is added", noise.std)

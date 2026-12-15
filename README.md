@@ -50,7 +50,7 @@ uv run train-baseline --dataset sample                          # logs the run i
 uv run extract-knowledge --run <run_id> --algorithm gmm --clusters 4   # writes outputs/knowledge/<run_id>-gmm-4/
 uv run train-enriched --dataset sample --enrichment cluster-distance --knowledge ../outputs/knowledge/<run_id>-gmm-4
 ```
-`train-baseline` and `train-enriched` take `--model srgnn|tagnn`. `train-enriched` also offers `--enrichment item-distance` (with `--embeddings-run`) and noise injection (`--augment-noise-p`). Runs write `config.json` and `checkpoints/` to `outputs/runs/<run_id>/`, knowledge to `outputs/knowledge/`; both are gitignored. Logging to W&B is opt-in with `--tracking wandb`.
+`train-baseline` and `train-enriched` take `--model srgnn|tagnn`. `train-enriched` also offers `--enrichment item-distance` (with `--embeddings-run`) and noise injection (`--augment-noise-p` with `--augment-std`, and `--augment-mean`). Runs are deterministic per `--seed`, so repeated runs need distinct seeds. Runs write `config.json` and `checkpoints/` to `outputs/runs/<run_id>/`, knowledge to `outputs/knowledge/`; both are gitignored. Logging to W&B is opt-in with `--tracking wandb`.
 
 The preliminary studies run as modules:
 ```bash
@@ -66,7 +66,7 @@ Notebooks in `backend/notebooks/` show example runs (`run_all.ipynb`), and evalu
 - The accelerator is `auto` instead of hard-coded CUDA, and runs are seeded (`--seed`).
 - The item count is derived from the data instead of hard-coded per dataset.
 - Batch trimming no longer drops the last clicks of the longest sessions.
-- The batch sampler reports its batch count, so validation runs every epoch.
+- Training and validation use every session: the thesis skipped the last partial batch of both (through `limit_*_batches` to work around its sampler's length), and SR-GNN also dropped the partial train batch.
 - Preprocessing parses dates as UTC.
 - A non-hybrid model builds no unused transform.
 - TAGNN `session_embeddings` applies the softmax attention that its scoring uses; the thesis's skipped it.

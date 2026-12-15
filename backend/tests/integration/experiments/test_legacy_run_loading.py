@@ -16,6 +16,7 @@ pytestmark = pytest.mark.integration
 FIXTURE_DIR = Path(__file__).resolve().parents[2] / "fixtures" / "legacy"
 WANDB_DIR = FIXTURE_DIR / "wandb_runs"
 CHECKPOINTS_DIR = FIXTURE_DIR / "checkpoints"
+DATASETS_DIR = Path("/datasets")
 # short id, model, hybrid
 RUNS = [
     ("abc123", ModelName.SRGNN, True),
@@ -39,7 +40,7 @@ def test_legacy_run_reproduces_the_thesis_scores(short_id: str, model_name: Mode
     batch = SessionGraphDataset(split, DegreeNormalizedAdjacency())[list(range(len(split)))]
 
     # Act
-    run = load_legacy_wandb_run(short_id, WANDB_DIR, CHECKPOINTS_DIR)
+    run = load_legacy_wandb_run(short_id, WANDB_DIR, CHECKPOINTS_DIR, DATASETS_DIR)
     with torch.no_grad():
         scores = run.model.score(batch)
 
@@ -57,7 +58,7 @@ def test_legacy_run_is_found_by_its_full_folder_name() -> None:
     folder_name = next(path.name for path in WANDB_DIR.iterdir() if path.name.endswith("abc123"))
 
     # Act
-    run = load_legacy_wandb_run(folder_name, WANDB_DIR, CHECKPOINTS_DIR)
+    run = load_legacy_wandb_run(folder_name, WANDB_DIR, CHECKPOINTS_DIR, DATASETS_DIR)
 
     # Assert
     assert run.run_id == "abc123"
@@ -72,7 +73,7 @@ def test_legacy_run_with_two_checkpoints_is_rejected(tmp_path: Path) -> None:
 
     # Act / Assert
     with pytest.raises(FileNotFoundError, match="found 2"):
-        load_legacy_wandb_run("abc123", WANDB_DIR, checkpoints_dir)
+        load_legacy_wandb_run("abc123", WANDB_DIR, checkpoints_dir, DATASETS_DIR)
 
 
 def test_legacy_gm_gnn_run_is_rejected(tmp_path: Path) -> None:
@@ -84,7 +85,7 @@ def test_legacy_gm_gnn_run_is_rejected(tmp_path: Path) -> None:
 
     # Act / Assert
     with pytest.raises(ValueError, match="GM-GNN"):
-        load_legacy_wandb_run("abc123", wandb_dir, CHECKPOINTS_DIR)
+        load_legacy_wandb_run("abc123", wandb_dir, CHECKPOINTS_DIR, DATASETS_DIR)
 
 
 def test_legacy_run_with_inconsistent_node_count_is_rejected(tmp_path: Path) -> None:
@@ -98,4 +99,4 @@ def test_legacy_run_with_inconsistent_node_count_is_rejected(tmp_path: Path) -> 
 
     # Act / Assert
     with pytest.raises(ValueError, match="n_node=7"):
-        load_legacy_wandb_run("abc123", WANDB_DIR, checkpoints_dir)
+        load_legacy_wandb_run("abc123", WANDB_DIR, checkpoints_dir, DATASETS_DIR)

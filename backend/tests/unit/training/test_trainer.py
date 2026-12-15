@@ -13,7 +13,7 @@ from session_recommendation.training.trainer import TrainerConfig, build_trainer
 
 def test_build_trainer_wires_early_stopping_and_checkpoint() -> None:
     # Arrange
-    config = TrainerConfig(max_epochs=3, patience=5, checkpoint_dir=Path("/outputs/checkpoints"))
+    config = TrainerConfig(max_epochs=3, patience=5, checkpoint_dir=Path("/outputs/checkpoints"), accelerator="cpu")
 
     # Act
     trainer = build_trainer(config, logger=False)
@@ -50,7 +50,7 @@ def test_build_trainer_monitors_learning_rate_only_with_a_logger(
     logger: Logger | bool, monitors_learning_rate: bool
 ) -> None:
     # Arrange
-    config = TrainerConfig(max_epochs=1, patience=2, checkpoint_dir=Path("/outputs/checkpoints"))
+    config = TrainerConfig(max_epochs=1, patience=2, checkpoint_dir=Path("/outputs/checkpoints"), accelerator="cpu")
 
     # Act
     trainer = build_trainer(config, logger=logger)

@@ -29,4 +29,4 @@ Each suite has a directory of its own, so where a test lives says what it may re
 
 ## Fixtures
 
-- Fixtures are synthetic or come from the committed sample dataset. No full dataset, checkpoint, or credential enters the repository.
+- Fixtures are synthetic or come from the committed sample dataset. No full dataset, trained checkpoint, or credential enters the repository; a synthetic checkpoint of a few parameters, generated for a loader test, may.

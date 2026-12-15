@@ -2,7 +2,7 @@
 
 These instructions apply to the entire repository.
 
-This repository holds research code for session-based recommendation. Its first experiment is the master thesis in `ImprovingGraphNeuralNetworksforMultimodalData.pdf`: knowledge extracted by a first training pass (clusters of item embeddings) enriches a second training pass of a graph neural network. `backend/` holds the Python package, `datasets/` the sample data and its preprocessing, and `notebooks/` the analysis of results.
+This repository holds research code for session-based recommendation. Its first experiment is the master thesis in `ImprovingGraphNeuralNetworksforMultimodalData.pdf`: knowledge extracted by a first training pass (clusters of item embeddings) enriches a second training pass of a graph neural network. `backend/` holds the Python package and the notebooks that analyse results (`backend/notebooks/`), and `datasets/` the sample click log.
 
 ## Project status
 

@@ -1,6 +1,8 @@
+from pathlib import Path
+
 import pytest
 
-from session_recommendation.experiments.run_loading import select_run_folder_name
+from session_recommendation.experiments.run_loading import reject_gm_gnn_run, select_run_folder_name
 
 FOLDERS = [
     "run-20240101_000000-abc123",
@@ -36,3 +38,14 @@ def test_run_folder_selection_rejects_several_matches() -> None:
     # Act / Assert
     with pytest.raises(ValueError, match="abc123.*abc999|abc999.*abc123"):
         select_run_folder_name("abc", FOLDERS)
+
+
+def test_a_gm_gnn_run_is_rejected_with_a_pointer_to_the_legacy_loader() -> None:
+    # Act / Assert
+    with pytest.raises(ValueError, match="session_recommendation.legacy.gm_gnn"):
+        reject_gm_gnn_run({"experiment": "gm_gnn", "knowledge": "/k"}, Path("/outputs/runs/abc"))
+
+
+def test_other_legacy_runs_are_not_rejected() -> None:
+    # Act / Assert
+    reject_gm_gnn_run({"experiment": "switch_case"}, Path("/outputs/runs/abc"))

@@ -47,7 +47,7 @@ These govern every `.py` file under `backend/`, production and test code alike.
 
 - The importable code lives in the `session_recommendation` package under `backend/src/`. Training scripts, command-line entry points, and notebooks are thin: they parse arguments, build configuration, and wire the library together, and hold no modelling, data, or evaluation logic.
 - Dependencies point from entry points into the library, never back. Library code never parses command-line arguments, reads environment variables, or builds file paths from a dataset name on its own; what it needs is passed in.
-- The package splits by domain: `data/`, `session_graph/`, `models/`, `knowledge/`, `enrichment/`, `evaluation/`, `training/`, `experiments/`, and `legacy/`. Dependencies run `experiments` and `legacy` → `training` → `models`, `enrichment` → `knowledge`, and `session_graph` → `data`.
+- The package splits by domain: `data/`, `session_graph/`, `models/`, `knowledge/`, `enrichment/`, `evaluation/`, `training/`, `experiments/`, and `legacy/`. Dependencies run `experiments` and `legacy` → any core package; `training` → `models`, `evaluation`; `models`, `enrichment` → `session_graph`; `enrichment` → `knowledge`; `session_graph` → `data`.
 - Core, which is everything but `legacy/`, never imports `legacy/`.
 - A new model family is a module in `models/` plus, where it needs one, a builder in `enrichment/`. Noise injection and loading earlier W&B runs stay in core.
 - The experiment tracker, file formats, and checkpoint locations stay at the edges that read and write them, so the models, the data pipeline, and the metrics run without them.

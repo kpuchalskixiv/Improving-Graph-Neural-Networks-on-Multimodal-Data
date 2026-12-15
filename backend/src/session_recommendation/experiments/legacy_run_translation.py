@@ -6,6 +6,7 @@ loads as a model, so `TrainingRunConfig.enrichment` is None.
 """
 
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 import torch
@@ -13,7 +14,6 @@ import torch
 from session_recommendation.experiments.run_config import DataConfig, ModelName, TrainingRunConfig
 from session_recommendation.models.config import RecommenderConfig
 from session_recommendation.models.weight_init import WeightInit
-from session_recommendation.paths import DATASETS_DIR
 from session_recommendation.training.module import LearningRateSchedule, OptimizationConfig
 
 _STATE_DICT_PREFIX = "model."
@@ -81,8 +81,11 @@ def legacy_model_name(thesis_config: Mapping[str, Any]) -> ModelName:
     return ModelName.TAGNN if name == _TAGNN_NAME else ModelName.SRGNN
 
 
-def translate_run_config(thesis_config: Mapping[str, Any], item_count: int) -> TrainingRunConfig:
-    """`thesis_config` maps each thesis argument name to its plain value; unknown keys are ignored."""
+def translate_run_config(thesis_config: Mapping[str, Any], item_count: int, datasets_dir: Path) -> TrainingRunConfig:
+    """`thesis_config` maps each thesis argument name to its plain value; unknown keys are ignored.
+
+    The run's dataset is looked up in `datasets_dir`.
+    """
     values = {**_THESIS_DEFAULTS, **{key: thesis_config[key] for key in _THESIS_DEFAULTS if key in thesis_config}}
     schedule_name = values["lr_scheduler"]
     if schedule_name not in _SCHEDULE_BY_THESIS_NAME:
@@ -98,7 +101,7 @@ def translate_run_config(thesis_config: Mapping[str, Any], item_count: int) -> T
         item_count=item_count,
         data=DataConfig(
             dataset=values["dataset"],
-            dataset_dir=DATASETS_DIR / values["dataset"],
+            dataset_dir=datasets_dir / values["dataset"],
             batch_size=values["batchSize"],
             validation_portion=values["valid_portion"],
         ),

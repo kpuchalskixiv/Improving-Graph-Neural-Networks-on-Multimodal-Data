@@ -83,13 +83,15 @@ def test_two_pass_pipeline_writes_runs_and_knowledge_that_load_back(tmp_path: Pa
          "--augment-normalize", "--augment-noise-p", "0.5", "--augment-std", "0.01"]
     )  # fmt: skip
     enriched = _new_run(outputs_dir, {baseline.path})
+    train_enriched.main([*training_argv, "--enrichment", "item-distance", "--embeddings-run", baseline.run_id])
+    item_distance = _new_run(outputs_dir, {baseline.path, enriched.path})
     loaded_baseline = load_run(baseline.path)
     batch = SessionGraphDataset(test_split, DegreeNormalizedAdjacency())[np.arange(len(test_split))]
     with torch.no_grad():
         restored_scores = loaded_baseline.model.score(batch)
 
     # Assert
-    for run in (baseline, enriched):
+    for run in (baseline, enriched, item_distance):
         assert run.config_file.is_file()
         assert run.best_checkpoint().is_file()
     knowledge = load_knowledge(knowledge_dir)
@@ -100,6 +102,7 @@ def test_two_pass_pipeline_writes_runs_and_knowledge_that_load_back(tmp_path: Pa
     assert enriched_config["enrichment"]["kind"] == "cluster-distance"
     assert enriched_config["enrichment"]["source"] == str(knowledge_dir.resolve())
     assert enriched_config["enrichment"]["noise"]["std"] == 0.01
+    assert json.loads(item_distance.config_file.read_text())["enrichment"]["kind"] == "item-distance"
     assert json.loads(baseline.config_file.read_text())["enrichment"] is None
     assert loaded_baseline.config.item_count == ITEM_COUNT
     torch.testing.assert_close(restored_scores, _checkpoint_scores(baseline, test_split))

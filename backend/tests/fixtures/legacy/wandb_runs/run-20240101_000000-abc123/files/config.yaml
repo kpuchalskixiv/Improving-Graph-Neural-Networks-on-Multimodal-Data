@@ -1,0 +1,120 @@
+_wandb:
+  desc: null
+  value:
+    python_version: '3.11'
+augment_alg:
+  desc: null
+  value: gmm
+augment_categories:
+  desc: null
+  value: false
+augment_clip:
+  desc: null
+  value: 0
+augment_clusters:
+  desc: null
+  value: false
+augment_gmm_init:
+  desc: null
+  value: k-means++
+augment_matrix:
+  desc: null
+  value: false
+augment_mean:
+  desc: null
+  value: 0.01
+augment_nogmm:
+  desc: null
+  value: 16
+augment_noise_p:
+  desc: null
+  value: 1
+augment_normalize:
+  desc: null
+  value: false
+augment_old_run_id:
+  desc: null
+  value: ''
+augment_p:
+  desc: null
+  value: 1
+augment_prenormalize_distances:
+  desc: null
+  value: false
+augment_raw:
+  desc: null
+  value: false
+augment_std:
+  desc: null
+  value: 0
+batchSize:
+  desc: null
+  value: 4
+dataset:
+  desc: null
+  value: sample
+epoch:
+  desc: null
+  value: 1
+gmm:
+  desc: null
+  value: false
+gmm_covariance_type:
+  desc: null
+  value: full
+gmm_tol:
+  desc: null
+  value: 0.001
+hiddenSize:
+  desc: null
+  value: 4
+l2:
+  desc: null
+  value: 1.0e-05
+lr:
+  desc: null
+  value: 0.001
+lr_dc:
+  desc: null
+  value: 0.1
+lr_dc_step:
+  desc: null
+  value: 3
+lr_milestones:
+  desc: null
+  value:
+  - 2
+  - 5
+lr_scheduler:
+  desc: null
+  value: multistep
+n_node:
+  desc: null
+  value: 6
+name:
+  desc: null
+  value: SRGNN
+nonhybrid:
+  desc: null
+  value: false
+patience:
+  desc: null
+  value: 6
+pretrained_embedings:
+  desc: null
+  value: false
+step:
+  desc: null
+  value: 2
+unfreeze_epoch:
+  desc: null
+  value: 0
+valid_portion:
+  desc: null
+  value: 0.1
+validation:
+  desc: null
+  value: true
+weight_init:
+  desc: null
+  value: uniform

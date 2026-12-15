@@ -5,3 +5,4 @@ __pycache__/
 wandb/
 GNN_master/
 GMMs/
+outputs/

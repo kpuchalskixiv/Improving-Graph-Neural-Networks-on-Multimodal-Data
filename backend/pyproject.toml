@@ -1,5 +1,5 @@
 [project]
-name = "multimodal-gnn"
+name = "session-recommendation"
 version = "0.1.0"
 description = "Session-based recommendation experiments: enriching a second training pass with knowledge extracted from the first."
 readme = "../README.md"
@@ -25,6 +25,12 @@ dependencies = [
     "tqdm==4.66.4",
     "wandb==0.16.3",
 ]
+
+[project.scripts]
+preprocess = "session_recommendation.experiments.preprocess:main"
+train-baseline = "session_recommendation.experiments.train_baseline:main"
+extract-knowledge = "session_recommendation.experiments.extract_knowledge:main"
+train-enriched = "session_recommendation.experiments.train_enriched:main"
 
 [build-system]
 requires = ["uv_build==0.13.5"]
@@ -79,3 +85,5 @@ markers = [
     "integration: reads or writes real files or runs a real training loop, selected with -m integration",
 ]
 xfail_strict = true
+# matplotlib 3.8.3, pulled in by Lightning, uses pyparsing APIs that newer pyparsing deprecates.
+filterwarnings = ["ignore::DeprecationWarning:matplotlib.*"]

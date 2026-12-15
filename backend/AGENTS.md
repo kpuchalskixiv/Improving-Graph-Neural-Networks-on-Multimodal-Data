@@ -22,7 +22,7 @@ These govern every `.py` file under `backend/`, production and test code alike.
 - Use domain-correct, descriptive names for modules, classes, functions, parameters, and variables. Avoid abbreviations except established terms such as `GNN`, `GMM`, `MRR`, `URL`, and conventional tensor dimension names in shape-heavy code.
 - Name a function after the behavior it performs or the result it returns. Avoid vague verbs such as `handle`, `process`, `manage`, or `do`.
 - Do not rely on a module name to disambiguate a class name that is ambiguous on its own.
-- Use absolute imports from the `multimodal_gnn` package. No wildcard imports, and no import aliases beyond established ecosystem conventions such as `np`, `pd`, and `pl`.
+- Use absolute imports from the `session_recommendation` package. No wildcard imports, and no import aliases beyond established ecosystem conventions such as `np`, `pd`, and `pl`.
 - Mark a module-private name with a leading underscore. A module's public surface is the names a caller outside it is meant to use; keep it small.
 - Prefer immutable values for data and configuration: `@dataclass(frozen=True, slots=True)` or an equivalent. Use a mutable class only where identity and lifecycle matter, such as a `torch.nn.Module`.
 - Do not use `None` to encode several states. Model absence and failure explicitly when they carry meaning.
@@ -43,10 +43,18 @@ These govern every `.py` file under `backend/`, production and test code alike.
 - A test function is the one exception: it carries `# Arrange`, `# Act`, and `# Assert` markers.
 - Keep a comment true when the change makes it false; do not rewrite comments the task did not touch.
 
+## Notebooks
+
+- Never load a notebook's raw content into an agent's context: no reading, `cat`, `head`, or `grep` of an `.ipynb` file, by an agent or the subagents it dispatches. Cell outputs can be massive and burn through tokens.
+- Inspect a notebook through a script that prints only its cell sources, one cell at a time, and review a change to one as a diff of cell sources. Edit cell sources without clearing the saved outputs of other cells, and execute cells only through a script that reports pass or fail and the last line of a traceback.
+
 ## Architecture
 
-- The importable code lives in the `multimodal_gnn` package under `backend/src/`. Training scripts, command-line entry points, and notebooks are thin: they parse arguments, build configuration, and wire the library together, and hold no modelling, data, or evaluation logic.
+- The importable code lives in the `session_recommendation` package under `backend/src/`. Training scripts, command-line entry points, and notebooks are thin: they parse arguments, build configuration, and wire the library together, and hold no modelling, data, or evaluation logic.
 - Dependencies point from entry points into the library, never back. Library code never parses command-line arguments, reads environment variables, or builds file paths from a dataset name on its own; what it needs is passed in.
+- The package splits by domain: `data/`, `session_graph/`, `models/`, `knowledge/`, `enrichment/`, `evaluation/`, `training/`, `experiments/`, and `legacy/`. Dependencies run `experiments` and `legacy` → any core package; `training` → `models`, `evaluation`; `models`, `enrichment` → `session_graph`; `enrichment` → `knowledge`; `session_graph` → `data`.
+- Core, which is everything but `legacy/`, never imports `legacy/`.
+- A new model family is a module in `models/` plus, where it needs one, a builder in `enrichment/`. Noise injection and loading earlier W&B runs stay in core.
 - The experiment tracker, file formats, and checkpoint locations stay at the edges that read and write them, so the models, the data pipeline, and the metrics run without them.
 
 ## Verification

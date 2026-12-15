@@ -1,7 +1,7 @@
 # Legacy run fixtures
 
-Three tiny runs trained by the thesis code (`SRGNN_model` of `srgnn_model.py`, `TAGNN_model` of
-`tagnn_model.py`), laid out as the thesis stored them (`wandb_runs` stands for the thesis `wandb` folder, which `.gitignore` excludes): `wandb_runs/<run folder>/files/config.yaml` and
+Three tiny runs trained by the thesis code (`SRGNN_model`, `TAGNN_model`; thesis code at commit
+`5059081`, which can no longer be regenerated in-tree), laid out as the thesis stored them (`wandb_runs` stands for the thesis `wandb` folder, which `.gitignore` excludes): `wandb_runs/<run folder>/files/config.yaml` and
 `checkpoints/<short id>/checkpoints/<file>.ckpt`. Hidden size 4, 6 items (`n_node=6`), seeded, one
 optimizer step on one batch, recorded on 2026-12-04.
 

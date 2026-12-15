@@ -18,8 +18,8 @@ class AdjacencyBuilder(Protocol):
     `incoming[i, j]` is the weight node i gives to the edge j -> i, and
     `outgoing[i, j]` the weight node i gives to the edge i -> j. The SR-GNN
     gated graph cell multiplies hidden states by `incoming` and `outgoing`
-    in that orientation. In the thesis code these are the transposes of the
-    `u_A_in` and `u_A_out` matrices in `srgnn_datasets.py`.
+    in that orientation. These are the transposes of the `u_A_in` and `u_A_out`
+    matrices of the original SR-GNN implementation.
     """
 
     def build(
